@@ -460,10 +460,14 @@ $('join').addEventListener('click', async () => {
         if (direct && rc.some(c => c.Field === 'id')) { left = candidate; leftCol = direct.Field; rightCol = 'id'; break; }
         if (reverse && lc.some(c => c.Field === 'id')) { left = candidate; leftCol = 'id'; rightCol = reverse.Field; break; }
       }
-      return {type: 'INNER JOIN', right, left, leftCol: leftCol || metadata.get(left)[0]?.Field || '',
-        rightCol: rightCol || metadata.get(right)[0]?.Field || ''};
+      return {type: 'INNER JOIN', right, left, leftCol, rightCol};
     }
-    joins.push(defaultJoin(others[0], [base]));
+    function nextJoin(prior) {
+      const candidates = others.filter(t => !prior.includes(t)).map(t => defaultJoin(t, prior));
+      return candidates.find(j => j.leftCol && j.rightCol && j.rightCol === 'id')
+        || candidates.find(j => j.leftCol && j.rightCol) || candidates[0];
+    }
+    joins.push(nextJoin([base]));
     function draw() {
       box.replaceChildren(el('p', 'Starting table · ' + base, 'muted'));
       joins.forEach((j, i) => {
@@ -474,8 +478,8 @@ $('join').addEventListener('click', async () => {
         type.append(...['INNER JOIN','LEFT JOIN','RIGHT JOIN'].map(x => option(x))); type.value = j.type;
         right.append(...others.filter(t => !used.has(t)).map(x => option(x))); right.value = j.right;
         left.append(...prior.map(x => option(x))); left.value = j.left;
-        lc.append(...metadata.get(j.left).map(c => option(c.Field))); lc.value = j.leftCol;
-        rc.append(...metadata.get(j.right).map(c => option(c.Field))); rc.value = j.rightCol;
+        lc.append(option('', 'Choose column'), ...metadata.get(j.left).map(c => option(c.Field))); lc.value = j.leftCol;
+        rc.append(option('', 'Choose column'), ...metadata.get(j.right).map(c => option(c.Field))); rc.value = j.rightCol;
         type.onchange = () => { j.type = type.value; };
         lc.onchange = () => { j.leftCol = lc.value; };
         rc.onchange = () => { j.rightCol = rc.value; };
@@ -495,8 +499,8 @@ $('join').addEventListener('click', async () => {
         const add = el('button', '＋ Add another join', 'button'); add.type = 'button';
         add.onclick = () => {
           const prior = [base, ...joins.map(j => j.right)];
-          const next = others.find(t => !prior.includes(t));
-          if (next) joins.push(defaultJoin(next, prior));
+          const next = nextJoin(prior);
+          if (next) joins.push(next);
           draw();
         };
         box.append(add);
@@ -505,6 +509,7 @@ $('join').addEventListener('click', async () => {
     draw();
     modal('Build a query with joins', box, 'Open query', async () => {
       const tables = [base, ...joins.map(j => j.right)];
+      if (joins.some(j => !j.leftCol || !j.rightCol)) throw new Error('Choose both columns for every join.');
       const alias = t => 't' + (tables.indexOf(t) + 1);
       let query = 'SELECT ' + tables.map(t => alias(t) + '.*').join(', ') + '\nFROM ' + ident(base) + ' AS t1';
       for (const j of joins) {
