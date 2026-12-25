@@ -12,6 +12,16 @@ The SQL editor highlights SQL tokens. Run the entire editor or a selected portio
 
 Each run opens a new MySQL client connection. The app remembers the selected database, including changes made with `USE`. Run statements that share a transaction or session setting together.
 
+## Practice library
+
+Connect and open **Practice library** to browse 15 fictional datasets. Each contains six related tables with primary keys, foreign keys and sample rows. Open tables to sort and edit rows, or open one of five exercises with example SQL. Topics include joins, missing matches with LEFT JOIN, grouping, aggregate functions and sorting.
+
+The datasets cover university, company HR, work projects, retail, library, logistics, hotel, restaurant, clinic, sports, public administration, manufacturing, accounting, events and public transport. Database names start with `dm_`.
+
+The library can install missing databases into the connected MySQL server. Installation never overwrites an existing database. If an installation fails partway through, inspect the partially created database before removing it and retrying. Existing databases with the same name are left alone.
+
+The SQL scripts are in `practice/`. Run `python3 practice/generate.py` to regenerate the scripts, catalog and Rust script map from the fictional scenarios. The examples follow common database management topics and are not official course materials.
+
 ## Develop
 
 Install Rust, Xcode tools, and the Tauri CLI. From this folder, run `cargo tauri dev` for development or `cargo tauri build --bundles app` for a release bundle under `src-tauri/target/release/bundle/macos/`.

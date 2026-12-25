@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>My SQL UI</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="/catalog.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
     <div class="brand"><div class="brand-mark">▤</div><div><strong>My SQL UI</strong><small>Local workspace</small></div></div>
     <button id="new-query" class="nav-button active"><span>＋</span> New query</button>
+    <button id="practice-library" class="nav-button"><span>▤</span> Practice library</button>
     <div class="sidebar-heading"><span>DATABASES</span><div><button id="new-database" class="plain" title="Create database" aria-label="Create database">＋</button><button id="refresh" class="plain" title="Refresh databases" aria-label="Refresh databases">↻</button></div></div>
     <div id="schemas" class="schemas"><p class="muted">Connect to browse databases.</p></div>
     <div class="sidebar-bottom">
@@ -39,6 +41,11 @@
         </div>
         <div class="panel"><div class="panel-head"><strong>Table data</strong><span id="table-info" class="muted"></span></div><div id="table-output" class="output"></div><div class="panel-footer"><span id="page-info" class="muted"></span><div class="actions"><button id="prev-page" class="button">Previous</button><button id="next-page" class="button">Next</button></div></div></div>
         <div class="panel"><div class="panel-head"><strong>Columns</strong><button id="show-create" class="plain">View SQL</button></div><div id="column-output" class="output"></div></div>
+      </section>
+      <section id="library-view" hidden>
+        <div class="title-row"><div class="eyebrow">LEARNING WORKSPACE</div><h1>Practice library</h1><p class="subtitle">Explore fictional datasets and SQL exercises inspired by common data management topics.</p></div>
+        <div class="library-toolbar"><span id="library-status" class="muted"></span><button id="install-all" class="primary">Install missing databases</button></div>
+        <div id="library-grid" class="library-grid"></div>
       </section>
     </div>
   </main>

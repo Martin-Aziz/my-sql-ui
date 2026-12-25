@@ -35,8 +35,10 @@ function showView(which) {
   view = which;
   $('query-view').hidden = which !== 'query';
   $('table-view').hidden = which !== 'table';
+  $('library-view').hidden = which !== 'library';
   $('new-query').classList.toggle('active', which === 'query');
-  $('crumb').textContent = which === 'query' ? 'Query' : database + ' / ' + table;
+  $('practice-library').classList.toggle('active', which === 'library');
+  $('crumb').textContent = which === 'query' ? 'Query' : which === 'library' ? 'Practice library' : database + ' / ' + table;
 }
 function setEditor(text) {
   showView('query');
@@ -160,6 +162,70 @@ $('new-database').addEventListener('click', () => {
   });
 });
 $('new-query').addEventListener('click', () => { showView('query'); $('editor').focus(); });
+$('practice-library').addEventListener('click', () => { showView('library'); renderLibrary(); });
+let installed = new Set(), installing = false;
+async function installedNames() {
+  const data = await sql('SHOW DATABASES;');
+  installed = new Set((data.results[0]?.rows || []).map(r => r[0]));
+}
+async function installDataset(name) {
+  const result = await window.__TAURI__.core.invoke('install_practice', {name});
+  if (result.error) throw new Error(result.error);
+}
+async function installLibrary(names) {
+  if (installing) return;
+  if (!connected) { $('library-status').textContent = 'Connect to MySQL first.'; return; }
+  installing = true; $('install-all').disabled = true;
+  const errors = [];
+  try {
+    await installedNames();
+    for (const name of names.filter(n => !installed.has(n))) {
+      $('library-status').textContent = 'Installing ' + name + '…';
+      try { await installDataset(name); installed.add(name); }
+      catch (e) { errors.push(name + ': ' + e.message); }
+    }
+    await refreshSchemas();
+    renderLibrary();
+    if (errors.length) $('library-status').textContent = errors.join(' | ');
+  } catch (e) { $('library-status').textContent = e.message; }
+  finally { installing = false; $('install-all').disabled = false; }
+}
+async function renderLibrary() {
+  if (connected) {
+    try { await installedNames(); } catch (e) { $('library-status').textContent = e.message; return; }
+  }
+  $('library-status').textContent = connected ? practiceCatalog.filter(c => installed.has(c.database)).length + ' of ' + practiceCatalog.length + ' databases available' : 'Connect to MySQL to install datasets.';
+  $('install-all').disabled = !connected || installing;
+  const grid = $('library-grid'); grid.replaceChildren();
+  for (const entry of practiceCatalog) {
+    const card = el('article', undefined, 'library-card');
+    card.append(el('h2', entry.title), el('p', entry.exercise), el('div', entry.tables.join(' · '), 'tables-list'));
+    const actions = el('div', undefined, 'actions');
+    const open = el('button', installed.has(entry.database) ? 'Open tables' : 'Install', 'button');
+    open.disabled = !connected;
+    open.addEventListener('click', async () => {
+      if (!installed.has(entry.database)) { await installLibrary([entry.database]); return; }
+      database = entry.database; expanded.add(database); showView('query');
+      await refreshSchemas(database);
+      await openTable(database, entry.tables[0]);
+    });
+    const example = el('button', 'View example SQL', 'plain');
+    example.addEventListener('click', () => { database = installed.has(entry.database) ? entry.database : ''; setEditor('-- ' + entry.exercise + '\n' + entry.join); });
+    const exercises = el('button', 'Exercises', 'plain');
+    exercises.addEventListener('click', () => {
+      const box = el('div'), list = el('select');
+      entry.exercises.forEach((ex, i) => list.append(option(String(i), (i + 1) + '. ' + ex.question)));
+      box.append(field('Choose an exercise', list));
+      modal(entry.title + ' exercises', box, 'Open in editor', async () => {
+        const ex = entry.exercises[Number(list.value)];
+        database = installed.has(entry.database) ? entry.database : '';
+        setEditor('-- ' + ex.question + '\n' + ex.sql);
+      });
+    });
+    actions.append(open, example, exercises); card.append(actions); grid.append(card);
+  }
+}
+$('install-all').addEventListener('click', () => installLibrary(practiceCatalog.map(c => c.database)));
 function renderResults(target, data) {
   const out = $(target); out.replaceChildren();
   for (const [i, result] of data.results.entries()) {

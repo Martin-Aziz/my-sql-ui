@@ -5,6 +5,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Instant;
+mod practice;
 
 #[derive(Serialize)]
 struct ResultSet {
@@ -103,9 +104,17 @@ async fn execute_sql(sql: String, database: Option<String>) -> Result<QueryResul
         .await.map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn install_practice(name: String) -> Result<QueryResult, String> {
+    let script = practice::script(&name).ok_or("Unknown practice database")?;
+    // CREATE DATABASE deliberately fails if the name already exists.
+    tauri::async_runtime::spawn_blocking(move || run_mysql(script.to_owned(), None))
+        .await.map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![execute_sql])
+        .invoke_handler(tauri::generate_handler![execute_sql, install_practice])
         .run(tauri::generate_context!())
         .expect("error running My SQL UI");
 }
