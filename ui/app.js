@@ -448,25 +448,70 @@ $('join').addEventListener('click', async () => {
   try {
     const others = (await tableNames(database)).filter(t => t !== table);
     if (!others.length) throw new Error('Create another table in this database to build a join.');
-    const box = el('div'), right = el('select'), type = el('select'), leftCol = el('select'), rightCol = el('select');
-    right.append(...others.map(t => option(t)));
-    type.append(option('INNER JOIN'), option('LEFT JOIN'), option('RIGHT JOIN'));
-    leftCol.append(...columns.map(c => option(c.Field)));
-    const singular = name => name.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '');
-    const matchingKey = columns.find(c => c.Field.toLowerCase() === singular(right.value) + '_id');
-    if (matchingKey) leftCol.value = matchingKey.Field;
-    async function updateRight() {
-      rightCol.replaceChildren();
-      const cols = await tableColumns(database, right.value);
-      rightCol.append(...cols.map(c => option(c.Field)));
-      if (cols.some(c => c.Field === leftCol.value)) rightCol.value = leftCol.value;
+    const base = table, all = [base, ...others], metadata = new Map([[base, columns]]);
+    for (const t of others) metadata.set(t, await tableColumns(database, t));
+    const box = el('div'), joins = [], singular = n => n.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '');
+    function defaultJoin(right, prior) {
+      let left = prior[0], leftCol = '', rightCol = '';
+      for (const candidate of prior) {
+        const lc = metadata.get(candidate), rc = metadata.get(right);
+        const direct = lc.find(c => c.Field.toLowerCase() === singular(right) + '_id');
+        const reverse = rc.find(c => c.Field.toLowerCase() === singular(candidate) + '_id');
+        if (direct && rc.some(c => c.Field === 'id')) { left = candidate; leftCol = direct.Field; rightCol = 'id'; break; }
+        if (reverse && lc.some(c => c.Field === 'id')) { left = candidate; leftCol = 'id'; rightCol = reverse.Field; break; }
+      }
+      return {type: 'INNER JOIN', right, left, leftCol: leftCol || metadata.get(left)[0]?.Field || '',
+        rightCol: rightCol || metadata.get(right)[0]?.Field || ''};
     }
-    await updateRight();
-    right.addEventListener('change', () => updateRight().catch(e => { $('modal-error').textContent = e.message; $('modal-error').hidden = false; }));
-    box.append(field('Join type', type), field('Right table', right), field(table + ' column', leftCol), field('Right table column', rightCol));
-    modal('Build a join', box, 'Open query', async () => {
-      if (!rightCol.value) throw new Error('Choose a right table column.');
-      setEditor('SELECT a.*, b.*\nFROM ' + ident(table) + ' AS a\n' + type.value + ' ' + ident(right.value) + ' AS b\n  ON a.' + ident(leftCol.value) + ' = b.' + ident(rightCol.value) + ';');
+    joins.push(defaultJoin(others[0], [base]));
+    function draw() {
+      box.replaceChildren(el('p', 'Starting table · ' + base, 'muted'));
+      joins.forEach((j, i) => {
+        const prior = [base, ...joins.slice(0, i).map(x => x.right)];
+        const used = new Set(joins.filter((_, n) => n !== i).map(x => x.right));
+        const part = el('div', undefined, 'join-step');
+        const type = el('select'), right = el('select'), left = el('select'), lc = el('select'), rc = el('select');
+        type.append(...['INNER JOIN','LEFT JOIN','RIGHT JOIN'].map(x => option(x))); type.value = j.type;
+        right.append(...others.filter(t => !used.has(t)).map(x => option(x))); right.value = j.right;
+        left.append(...prior.map(x => option(x))); left.value = j.left;
+        lc.append(...metadata.get(j.left).map(c => option(c.Field))); lc.value = j.leftCol;
+        rc.append(...metadata.get(j.right).map(c => option(c.Field))); rc.value = j.rightCol;
+        type.onchange = () => { j.type = type.value; };
+        lc.onchange = () => { j.leftCol = lc.value; };
+        rc.onchange = () => { j.rightCol = rc.value; };
+        right.onchange = () => { joins[i] = {...defaultJoin(right.value, prior), type: j.type}; joins.splice(i + 1); draw(); };
+        left.onchange = () => {
+          j.left = left.value; j.leftCol = metadata.get(j.left)[0]?.Field || ''; draw();
+        };
+        part.append(el('strong', 'Join ' + (i + 1)), field('Join type', type), field('Join table', right),
+          field('Existing table', left), field('Existing column', lc), field('Joined column', rc));
+        if (i === joins.length - 1 && joins.length > 1) {
+          const remove = el('button', 'Remove join', 'button'); remove.type = 'button';
+          remove.onclick = () => { joins.pop(); draw(); }; part.append(remove);
+        }
+        box.append(part);
+      });
+      if (joins.length < others.length) {
+        const add = el('button', '＋ Add another join', 'button'); add.type = 'button';
+        add.onclick = () => {
+          const prior = [base, ...joins.map(j => j.right)];
+          const next = others.find(t => !prior.includes(t));
+          if (next) joins.push(defaultJoin(next, prior));
+          draw();
+        };
+        box.append(add);
+      }
+    }
+    draw();
+    modal('Build a query with joins', box, 'Open query', async () => {
+      const tables = [base, ...joins.map(j => j.right)];
+      const alias = t => 't' + (tables.indexOf(t) + 1);
+      let query = 'SELECT ' + tables.map(t => alias(t) + '.*').join(', ') + '\nFROM ' + ident(base) + ' AS t1';
+      for (const j of joins) {
+        query += '\n' + j.type + ' ' + ident(j.right) + ' AS ' + alias(j.right) +
+          '\n  ON ' + alias(j.left) + '.' + ident(j.leftCol) + ' = ' + alias(j.right) + '.' + ident(j.rightCol);
+      }
+      setEditor(query + ';');
     });
   } catch (e) { errorIn('table-output', e); }
 });
