@@ -14,11 +14,13 @@ Each run opens a new MySQL client connection. The app remembers the selected dat
 
 ## Practice library
 
-Connect and open **Practice library** to browse 15 fictional datasets. Each contains six related tables with primary keys, foreign keys and sample rows. Open tables to sort and edit rows, or open one of five exercises with example SQL. Topics include joins, missing matches with LEFT JOIN, grouping, aggregate functions and sorting.
+Connect and open **Practice library** to browse 15 fictional datasets. Each contains seven related tables with primary keys, foreign keys and sample rows. Open tables to sort and edit rows, or open one of seven exercises with example SQL. Topics include joins across three to five tables, missing matches with LEFT JOIN, grouping, aggregate functions and sorting.
 
 The datasets cover university, company HR, work projects, retail, library, logistics, hotel, restaurant, clinic, sports, public administration, manufacturing, accounting, events and public transport. Database names start with `dm_`.
 
 The library can install missing databases into the connected MySQL server. Installation never overwrites an existing database. If an installation fails partway through, inspect the partially created database before removing it and retrying. Existing databases with the same name are left alone.
+
+For databases installed before the seventh table was added, use **Add join table** on the corresponding library card. The migration creates the new table and fills it from existing records. It leaves existing tables alone and stops if the new table already exists. Migration scripts are in `practice/migrations/`.
 
 The SQL scripts are in `practice/`. Run `python3 practice/generate.py` to regenerate the scripts, catalog and Rust script map from the fictional scenarios. The examples follow common database management topics and are not official course materials.
 

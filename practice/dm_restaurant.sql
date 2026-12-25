@@ -35,3 +35,7 @@ CREATE TABLE `chefs` (id INT PRIMARY KEY, name VARCHAR(100), specialty VARCHAR(3
 INSERT INTO `chefs` VALUES (1, 'Chef A','Pasta'), (2, 'Chef B','Soup');
 CREATE TABLE `chef_items` (`chef_id` INT NOT NULL, `menu_item_id` INT NOT NULL, PRIMARY KEY (`chef_id`, `menu_item_id`), FOREIGN KEY (`chef_id`) REFERENCES `chefs`(id), FOREIGN KEY (`menu_item_id`) REFERENCES `menu_items`(id));
 INSERT INTO `chef_items` VALUES (1, 2), (2, 1), (2, 3);
+CREATE TABLE `order_payments` (id INT PRIMARY KEY, `order_id` INT NOT NULL, event_date DATE NOT NULL, `payment_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`order_id`) REFERENCES `orders`(id));
+INSERT INTO `order_payments` (id, `order_id`, event_date, `payment_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'paid' WHEN 1 THEN 'pending' WHEN 2 THEN 'refunded' END FROM `orders`;
+

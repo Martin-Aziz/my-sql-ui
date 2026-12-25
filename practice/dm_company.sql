@@ -35,3 +35,7 @@ CREATE TABLE `locations` (id INT PRIMARY KEY, name VARCHAR(100), country VARCHAR
 INSERT INTO `locations` VALUES (1, 'Berlin','Germany'), (2, 'Vienna','Austria');
 CREATE TABLE `department_locations` (`location_id` INT NOT NULL, `department_id` INT NOT NULL, PRIMARY KEY (`location_id`, `department_id`), FOREIGN KEY (`location_id`) REFERENCES `locations`(id), FOREIGN KEY (`department_id`) REFERENCES `departments`(id));
 INSERT INTO `department_locations` VALUES (1, 1), (1, 2), (2, 3);
+CREATE TABLE `assignment_reviews` (id INT PRIMARY KEY, `assignment_id` INT NOT NULL, event_date DATE NOT NULL, `review_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`assignment_id`) REFERENCES `assignments`(id));
+INSERT INTO `assignment_reviews` (id, `assignment_id`, event_date, `review_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'approved' WHEN 1 THEN 'pending' WHEN 2 THEN 'rework' END FROM `assignments`;
+

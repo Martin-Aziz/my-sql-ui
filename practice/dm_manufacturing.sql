@@ -35,3 +35,7 @@ CREATE TABLE `inspectors` (id INT PRIMARY KEY, name VARCHAR(100), qualification 
 INSERT INTO `inspectors` VALUES (1, 'Inspector A','QA'), (2, 'Inspector B','QC');
 CREATE TABLE `inspector_components` (`inspector_id` INT NOT NULL, `component_id` INT NOT NULL, PRIMARY KEY (`inspector_id`, `component_id`), FOREIGN KEY (`inspector_id`) REFERENCES `inspectors`(id), FOREIGN KEY (`component_id`) REFERENCES `components`(id));
 INSERT INTO `inspector_components` VALUES (1, 1), (2, 2), (2, 3);
+CREATE TABLE `purchase_approvals` (id INT PRIMARY KEY, `purchase_order_id` INT NOT NULL, event_date DATE NOT NULL, `approval_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`purchase_order_id`) REFERENCES `purchase_orders`(id));
+INSERT INTO `purchase_approvals` (id, `purchase_order_id`, event_date, `approval_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'approved' WHEN 1 THEN 'pending' WHEN 2 THEN 'rejected' END FROM `purchase_orders`;
+

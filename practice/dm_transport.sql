@@ -35,3 +35,7 @@ CREATE TABLE `stations` (id INT PRIMARY KEY, name VARCHAR(100), zone_name VARCHA
 INSERT INTO `stations` VALUES (1, 'Central','A'), (2, 'Park','B');
 CREATE TABLE `route_stations` (`station_id` INT NOT NULL, `route_id` INT NOT NULL, PRIMARY KEY (`station_id`, `route_id`), FOREIGN KEY (`station_id`) REFERENCES `stations`(id), FOREIGN KEY (`route_id`) REFERENCES `routes`(id));
 INSERT INTO `route_stations` VALUES (1, 1), (2, 2), (2, 3);
+CREATE TABLE `trip_checks` (id INT PRIMARY KEY, `trip_id` INT NOT NULL, event_date DATE NOT NULL, `check_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`trip_id`) REFERENCES `trips`(id));
+INSERT INTO `trip_checks` (id, `trip_id`, event_date, `check_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'passed' WHEN 1 THEN 'pending' WHEN 2 THEN 'failed' END FROM `trips`;
+

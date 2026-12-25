@@ -112,9 +112,26 @@ async fn install_practice(name: String) -> Result<QueryResult, String> {
         .await.map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn migrate_practice(name: String) -> Result<QueryResult, String> {
+    let script = practice::migration(&name).ok_or("Unknown practice database")?;
+    let table = practice::added_table(&name).ok_or("Unknown practice table")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let check = run_mysql(format!(
+            "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = '{name}' AND table_name = '{table}';"
+        ), None);
+        if !check.error.is_empty() { return check; }
+        if check.results.first().and_then(|r| r.rows.first()).and_then(|r| r.first())
+            .and_then(|v| v.as_deref()) != Some("0") {
+            return failure("The practice table already exists. No changes were made.");
+        }
+        run_mysql(script.to_owned(), None)
+    }).await.map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![execute_sql, install_practice])
+        .invoke_handler(tauri::generate_handler![execute_sql, install_practice, migrate_practice])
         .run(tauri::generate_context!())
         .expect("error running My SQL UI");
 }

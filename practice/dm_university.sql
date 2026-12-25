@@ -35,3 +35,7 @@ CREATE TABLE `lecturers` (id INT PRIMARY KEY, name VARCHAR(100), office VARCHAR(
 INSERT INTO `lecturers` VALUES (1, 'Dr. Keller','B12'), (2, 'Prof. Meyer','C04');
 CREATE TABLE `course_teachers` (`lecturer_id` INT NOT NULL, `course_id` INT NOT NULL, PRIMARY KEY (`lecturer_id`, `course_id`), FOREIGN KEY (`lecturer_id`) REFERENCES `lecturers`(id), FOREIGN KEY (`course_id`) REFERENCES `courses`(id));
 INSERT INTO `course_teachers` VALUES (1, 1), (2, 2), (1, 3);
+CREATE TABLE `attendance` (id INT PRIMARY KEY, `enrollment_id` INT NOT NULL, event_date DATE NOT NULL, `attendance_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`enrollment_id`) REFERENCES `enrollments`(id));
+INSERT INTO `attendance` (id, `enrollment_id`, event_date, `attendance_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'present' WHEN 1 THEN 'absent' WHEN 2 THEN 'excused' END FROM `enrollments`;
+

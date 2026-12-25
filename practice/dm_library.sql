@@ -35,3 +35,7 @@ CREATE TABLE `authors` (id INT PRIMARY KEY, name VARCHAR(100), country VARCHAR(3
 INSERT INTO `authors` VALUES (1, 'A. Meyer','DE'), (2, 'B. Klein','AT');
 CREATE TABLE `book_authors` (`author_id` INT NOT NULL, `book_id` INT NOT NULL, PRIMARY KEY (`author_id`, `book_id`), FOREIGN KEY (`author_id`) REFERENCES `authors`(id), FOREIGN KEY (`book_id`) REFERENCES `books`(id));
 INSERT INTO `book_authors` VALUES (1, 1), (1, 2), (2, 3);
+CREATE TABLE `loan_reminders` (id INT PRIMARY KEY, `loan_id` INT NOT NULL, event_date DATE NOT NULL, `delivery_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`loan_id`) REFERENCES `loans`(id));
+INSERT INTO `loan_reminders` (id, `loan_id`, event_date, `delivery_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'sent' WHEN 1 THEN 'pending' WHEN 2 THEN 'failed' END FROM `loans`;
+

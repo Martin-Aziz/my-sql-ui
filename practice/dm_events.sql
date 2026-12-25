@@ -35,3 +35,7 @@ CREATE TABLE `speakers` (id INT PRIMARY KEY, name VARCHAR(100), topic VARCHAR(30
 INSERT INTO `speakers` VALUES (1, 'Speaker A','SQL'), (2, 'Speaker B','Analytics');
 CREATE TABLE `speaker_sessions` (`speaker_id` INT NOT NULL, `session_id` INT NOT NULL, PRIMARY KEY (`speaker_id`, `session_id`), FOREIGN KEY (`speaker_id`) REFERENCES `speakers`(id), FOREIGN KEY (`session_id`) REFERENCES `sessions`(id));
 INSERT INTO `speaker_sessions` VALUES (1, 2), (2, 3), (2, 4);
+CREATE TABLE `registration_confirmations` (id INT PRIMARY KEY, `registration_id` INT NOT NULL, event_date DATE NOT NULL, `confirmation_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`registration_id`) REFERENCES `registrations`(id));
+INSERT INTO `registration_confirmations` (id, `registration_id`, event_date, `confirmation_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'confirmed' WHEN 1 THEN 'pending' WHEN 2 THEN 'declined' END FROM `registrations`;
+

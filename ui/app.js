@@ -223,6 +223,19 @@ async function renderLibrary() {
       });
     });
     actions.append(open, example, exercises); card.append(actions); grid.append(card);
+    if (connected && installed.has(entry.database)) {
+      const update = el('button', 'Add join table', 'plain');
+      update.addEventListener('click', async () => {
+        update.disabled = true;
+        try {
+          const result = await window.__TAURI__.core.invoke('migrate_practice', {name: entry.database});
+          $('library-status').textContent = result.error || 'Added table to ' + entry.database;
+          if (!result.error) await refreshSchemas();
+        } catch (e) { $('library-status').textContent = e.message; }
+        finally { update.disabled = false; }
+      });
+      actions.append(update);
+    }
   }
 }
 $('install-all').addEventListener('click', () => installLibrary(practiceCatalog.map(c => c.database)));

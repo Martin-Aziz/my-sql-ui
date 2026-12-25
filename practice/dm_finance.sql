@@ -35,3 +35,7 @@ CREATE TABLE `advisers` (id INT PRIMARY KEY, name VARCHAR(100), office VARCHAR(3
 INSERT INTO `advisers` VALUES (1, 'Adviser A','Berlin'), (2, 'Adviser B','Bremen');
 CREATE TABLE `adviser_accounts` (`adviser_id` INT NOT NULL, `account_id` INT NOT NULL, PRIMARY KEY (`adviser_id`, `account_id`), FOREIGN KEY (`adviser_id`) REFERENCES `advisers`(id), FOREIGN KEY (`account_id`) REFERENCES `accounts`(id));
 INSERT INTO `adviser_accounts` VALUES (1, 1), (1, 2), (2, 3);
+CREATE TABLE `transaction_checks` (id INT PRIMARY KEY, `transaction_id` INT NOT NULL, event_date DATE NOT NULL, `check_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`transaction_id`) REFERENCES `transactions`(id));
+INSERT INTO `transaction_checks` (id, `transaction_id`, event_date, `check_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'cleared' WHEN 1 THEN 'pending' WHEN 2 THEN 'flagged' END FROM `transactions`;
+

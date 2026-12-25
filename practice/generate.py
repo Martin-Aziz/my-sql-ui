@@ -48,6 +48,38 @@ EXTENSIONS = {
     "transport": ("stations", "name VARCHAR(100), zone_name VARCHAR(30)", ["('Central','A')", "('Park','B')"], "route_stations", "station_id", "routes", [(1,1),(2,2),(2,3)]),
 }
 
+EVENT_TABLES = {
+    "university": ("attendance", "attendance_status", ["present", "absent", "excused"]),
+    "company": ("assignment_reviews", "review_status", ["approved", "pending", "rework"]),
+    "projects": ("allocation_reviews", "review_status", ["approved", "pending", "rework"]),
+    "retail": ("order_payments", "payment_status", ["paid", "pending", "refunded"]),
+    "library": ("loan_reminders", "delivery_status", ["sent", "pending", "failed"]),
+    "logistics": ("shipment_inspections", "inspection_status", ["passed", "pending", "failed"]),
+    "hotel": ("booking_payments", "payment_status", ["paid", "pending", "refunded"]),
+    "restaurant": ("order_payments", "payment_status", ["paid", "pending", "refunded"]),
+    "healthcare": ("appointment_followups", "followup_status", ["scheduled", "pending", "complete"]),
+    "sports": ("roster_checks", "check_status", ["eligible", "pending", "review"]),
+    "public": ("case_decisions", "decision_status", ["approved", "pending", "rejected"]),
+    "manufacturing": ("purchase_approvals", "approval_status", ["approved", "pending", "rejected"]),
+    "finance": ("transaction_checks", "check_status", ["cleared", "pending", "flagged"]),
+    "events": ("registration_confirmations", "confirmation_status", ["confirmed", "pending", "declined"]),
+    "transport": ("trip_checks", "check_status", ["passed", "pending", "failed"]),
+}
+
+def migration(s):
+    slug, title, _, _, _, _, link, _, _, _ = s
+    table, status, values = EVENT_TABLES[slug]
+    key = singular(link) + "_id"
+    cases = " ".join(f"WHEN {i} THEN {quote(v)}" for i,v in enumerate(values))
+    return "\n".join([
+        f"-- {title}: additive practice table",
+        f"USE `dm_{slug}`;",
+        f"CREATE TABLE `{table}` (id INT PRIMARY KEY, `{key}` INT NOT NULL, event_date DATE NOT NULL, `{status}` VARCHAR(30) NOT NULL, FOREIGN KEY (`{key}`) REFERENCES `{link}`(id));",
+        f"INSERT INTO `{table}` (id, `{key}`, event_date, `{status}`)",
+        f"SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) {cases} END FROM `{link}`;",
+        "",
+    ])
+
 def generate(s):
     slug, title, a, names_a, b, names_b, link, detail, metric, exercise = s
     db = "dm_" + slug
@@ -79,26 +111,44 @@ def generate(s):
         f"INSERT INTO `{bridge}` VALUES " + ", ".join(f"({x}, {y})" for x,y in pairs) + ";",
     ])
     join_sql = f"SELECT a.name, b.name, l.status FROM `{a}` a JOIN `{link}` l ON a.id = l.`{ak}` JOIN `{b}` b ON b.id = l.`{bk}` ORDER BY a.name;"
+    event, status, _ = EVENT_TABLES[slug]
+    multi_join = (f"SELECT a.name, b.name, l.id, e.`{status}`, d.`{metric}` "
+                  f"FROM `{a}` a JOIN `{link}` l ON a.id = l.`{ak}` "
+                  f"JOIN `{b}` b ON b.id = l.`{bk}` "
+                  f"LEFT JOIN `{event}` e ON e.`{lk}` = l.id "
+                  f"LEFT JOIN `{detail}` d ON d.`{lk}` = l.id ORDER BY a.name, l.id;")
     exercises = [
         {"question": "List all records alphabetically.", "sql": f"SELECT * FROM `{a}` ORDER BY name;"},
         {"question": f"Find {a} without a matching record in {link}.", "sql": f"SELECT a.* FROM `{a}` a LEFT JOIN `{link}` l ON a.id = l.`{ak}` WHERE l.id IS NULL;"},
         {"question": f"Count {link} per {b}, including those with zero matches.", "sql": f"SELECT b.name, COUNT(l.id) AS total FROM `{b}` b LEFT JOIN `{link}` l ON b.id = l.`{bk}` GROUP BY b.id, b.name ORDER BY total DESC;"},
         {"question": f"Calculate the average {metric} per {link}.", "sql": f"SELECT l.id, AVG(d.`{metric}`) AS average_value FROM `{link}` l LEFT JOIN `{detail}` d ON l.id = d.`{lk}` GROUP BY l.id ORDER BY average_value DESC;"},
         {"question": exercise, "sql": join_sql},
+        {"question": f"Join {a}, {link}, {b}, {event} and {detail} to show statuses and measurements.", "sql": multi_join},
+        {"question": f"Join {link}, {detail} and {event}; keep records with missing details.", "sql": f"SELECT l.id, d.`{metric}`, e.`{status}` FROM `{link}` l LEFT JOIN `{detail}` d ON d.`{lk}` = l.id LEFT JOIN `{event}` e ON e.`{lk}` = l.id ORDER BY l.id;"},
     ]
+    lines.append(migration(s).split(f"USE `{db}`;\n", 1)[1])
     return db, "\n".join(lines) + "\n", {
-        "database": db, "title": title, "tables": [a,b,link,detail,extra,bridge], "exercise": exercise,
+        "database": db, "title": title, "tables": [a,b,link,detail,extra,bridge,event], "exercise": exercise,
         "join": join_sql, "exercises": exercises
     }
 
 if __name__ == "__main__":
     ROOT.mkdir(exist_ok=True)
+    (ROOT / "migrations").mkdir(exist_ok=True)
     catalog = []
     for scenario in SCENARIOS:
         db, sql, entry = generate(scenario)
         (ROOT / (db + ".sql")).write_text(sql, encoding="utf-8")
+        (ROOT / "migrations" / (db + ".sql")).write_text(migration(scenario), encoding="utf-8")
         catalog.append(entry)
     (ROOT.parent / "ui" / "catalog.js").write_text("const practiceCatalog = " + json.dumps(catalog, indent=2, ensure_ascii=False) + ";\n")
     arms = [f'        "{entry["database"]}" => Some(include_str!("../../practice/{entry["database"]}.sql")),' for entry in catalog]
     (ROOT.parent / "src-tauri/src/practice.rs").write_text(
         "pub fn script(name: &str) -> Option<&'static str> {\n    match name {\n" + "\n".join(arms) + "\n        _ => None,\n    }\n}\n")
+    migration_arms = [f'        "{entry["database"]}" => Some(include_str!("../../practice/migrations/{entry["database"]}.sql")),' for entry in catalog]
+    with (ROOT.parent / "src-tauri/src/practice.rs").open("a") as out:
+        out.write("\npub fn migration(name: &str) -> Option<&'static str> {\n    match name {\n" + "\n".join(migration_arms) + "\n        _ => None,\n    }\n}\n")
+        out.write("\npub fn added_table(name: &str) -> Option<&'static str> {\n    match name {\n")
+        for scenario in SCENARIOS:
+            out.write(f'        "dm_{scenario[0]}" => Some("{EVENT_TABLES[scenario[0]][0]}"),\n')
+        out.write("        _ => None,\n    }\n}\n")

@@ -35,3 +35,7 @@ CREATE TABLE `staff` (id INT PRIMARY KEY, name VARCHAR(100), role_name VARCHAR(3
 INSERT INTO `staff` VALUES (1, 'Staff A','Reception'), (2, 'Staff B','Housekeeping');
 CREATE TABLE `staff_rooms` (`staff_id` INT NOT NULL, `room_id` INT NOT NULL, PRIMARY KEY (`staff_id`, `room_id`), FOREIGN KEY (`staff_id`) REFERENCES `staff`(id), FOREIGN KEY (`room_id`) REFERENCES `rooms`(id));
 INSERT INTO `staff_rooms` VALUES (1, 1), (2, 2), (2, 3);
+CREATE TABLE `booking_payments` (id INT PRIMARY KEY, `booking_id` INT NOT NULL, event_date DATE NOT NULL, `payment_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`booking_id`) REFERENCES `bookings`(id));
+INSERT INTO `booking_payments` (id, `booking_id`, event_date, `payment_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'paid' WHEN 1 THEN 'pending' WHEN 2 THEN 'refunded' END FROM `bookings`;
+

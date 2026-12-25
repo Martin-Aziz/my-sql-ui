@@ -35,3 +35,7 @@ CREATE TABLE `specialties` (id INT PRIMARY KEY, name VARCHAR(100), wing VARCHAR(
 INSERT INTO `specialties` VALUES (1, 'General','A'), (2, 'Dermatology','B');
 CREATE TABLE `specialty_clinicians` (`specialty_id` INT NOT NULL, `clinician_id` INT NOT NULL, PRIMARY KEY (`specialty_id`, `clinician_id`), FOREIGN KEY (`specialty_id`) REFERENCES `specialties`(id), FOREIGN KEY (`clinician_id`) REFERENCES `clinicians`(id));
 INSERT INTO `specialty_clinicians` VALUES (1, 1), (1, 2), (2, 3);
+CREATE TABLE `appointment_followups` (id INT PRIMARY KEY, `appointment_id` INT NOT NULL, event_date DATE NOT NULL, `followup_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`appointment_id`) REFERENCES `appointments`(id));
+INSERT INTO `appointment_followups` (id, `appointment_id`, event_date, `followup_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'scheduled' WHEN 1 THEN 'pending' WHEN 2 THEN 'complete' END FROM `appointments`;
+

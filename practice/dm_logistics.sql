@@ -35,3 +35,7 @@ CREATE TABLE `carriers` (id INT PRIMARY KEY, name VARCHAR(100), transport_mode V
 INSERT INTO `carriers` VALUES (1, 'Rapid','Road'), (2, 'Cargo','Rail');
 CREATE TABLE `carrier_warehouses` (`carrier_id` INT NOT NULL, `warehouse_id` INT NOT NULL, PRIMARY KEY (`carrier_id`, `warehouse_id`), FOREIGN KEY (`carrier_id`) REFERENCES `carriers`(id), FOREIGN KEY (`warehouse_id`) REFERENCES `warehouses`(id));
 INSERT INTO `carrier_warehouses` VALUES (1, 1), (2, 2), (2, 3);
+CREATE TABLE `shipment_inspections` (id INT PRIMARY KEY, `shipment_id` INT NOT NULL, event_date DATE NOT NULL, `inspection_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`shipment_id`) REFERENCES `shipments`(id));
+INSERT INTO `shipment_inspections` (id, `shipment_id`, event_date, `inspection_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'passed' WHEN 1 THEN 'pending' WHEN 2 THEN 'failed' END FROM `shipments`;
+

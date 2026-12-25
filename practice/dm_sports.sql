@@ -35,3 +35,7 @@ CREATE TABLE `coaches` (id INT PRIMARY KEY, name VARCHAR(100), license_level VAR
 INSERT INTO `coaches` VALUES (1, 'Coach A','A'), (2, 'Coach B','B');
 CREATE TABLE `coach_teams` (`coach_id` INT NOT NULL, `team_id` INT NOT NULL, PRIMARY KEY (`coach_id`, `team_id`), FOREIGN KEY (`coach_id`) REFERENCES `coaches`(id), FOREIGN KEY (`team_id`) REFERENCES `teams`(id));
 INSERT INTO `coach_teams` VALUES (1, 1), (2, 2), (2, 3);
+CREATE TABLE `roster_checks` (id INT PRIMARY KEY, `roster_entry_id` INT NOT NULL, event_date DATE NOT NULL, `check_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`roster_entry_id`) REFERENCES `roster_entries`(id));
+INSERT INTO `roster_checks` (id, `roster_entry_id`, event_date, `check_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'eligible' WHEN 1 THEN 'pending' WHEN 2 THEN 'review' END FROM `roster_entries`;
+

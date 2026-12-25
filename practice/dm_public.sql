@@ -35,3 +35,7 @@ CREATE TABLE `districts` (id INT PRIMARY KEY, name VARCHAR(100), region VARCHAR(
 INSERT INTO `districts` VALUES (1, 'Central','North'), (2, 'West','South');
 CREATE TABLE `district_offices` (`district_id` INT NOT NULL, `office_id` INT NOT NULL, PRIMARY KEY (`district_id`, `office_id`), FOREIGN KEY (`district_id`) REFERENCES `districts`(id), FOREIGN KEY (`office_id`) REFERENCES `offices`(id));
 INSERT INTO `district_offices` VALUES (1, 1), (1, 2), (2, 3);
+CREATE TABLE `case_decisions` (id INT PRIMARY KEY, `case_id` INT NOT NULL, event_date DATE NOT NULL, `decision_status` VARCHAR(30) NOT NULL, FOREIGN KEY (`case_id`) REFERENCES `cases`(id));
+INSERT INTO `case_decisions` (id, `case_id`, event_date, `decision_status`)
+SELECT id, id, DATE_ADD(created_on, INTERVAL 1 DAY), CASE MOD(id, 3) WHEN 0 THEN 'approved' WHEN 1 THEN 'pending' WHEN 2 THEN 'rejected' END FROM `cases`;
+
