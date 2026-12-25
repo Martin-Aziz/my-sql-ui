@@ -133,12 +133,17 @@ def generate(s):
     }
 
 if __name__ == "__main__":
+    import sys
+    import enrich
     ROOT.mkdir(exist_ok=True)
     (ROOT / "migrations").mkdir(exist_ok=True)
+    (ROOT / "enrichment").mkdir(exist_ok=True)
     catalog = []
     for scenario in SCENARIOS:
         db, sql, entry = generate(scenario)
-        (ROOT / (db + ".sql")).write_text(sql, encoding="utf-8")
+        additional = enrich.build(scenario, sys.modules[__name__])
+        (ROOT / (db + ".sql")).write_text(sql + "\n" + additional, encoding="utf-8")
+        (ROOT / "enrichment" / (db + ".sql")).write_text(additional, encoding="utf-8")
         (ROOT / "migrations" / (db + ".sql")).write_text(migration(scenario), encoding="utf-8")
         catalog.append(entry)
     (ROOT.parent / "ui" / "catalog.js").write_text("const practiceCatalog = " + json.dumps(catalog, indent=2, ensure_ascii=False) + ";\n")
@@ -151,4 +156,9 @@ if __name__ == "__main__":
         out.write("\npub fn added_table(name: &str) -> Option<&'static str> {\n    match name {\n")
         for scenario in SCENARIOS:
             out.write(f'        "dm_{scenario[0]}" => Some("{EVENT_TABLES[scenario[0]][0]}"),\n')
+        out.write("        _ => None,\n    }\n}\n")
+        out.write("\npub fn enrichment(name: &str) -> Option<(&'static str, &'static str)> {\n    match name {\n")
+        for scenario in SCENARIOS:
+            db, table = "dm_" + scenario[0], scenario[2]
+            out.write(f'        "{db}" => Some(("{table}", include_str!("../../practice/enrichment/{db}.sql"))),\n')
         out.write("        _ => None,\n    }\n}\n")

@@ -60,3 +60,24 @@ pub fn added_table(name: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+pub fn enrichment(name: &str) -> Option<(&'static str, &'static str)> {
+    match name {
+        "dm_university" => Some(("students", include_str!("../../practice/enrichment/dm_university.sql"))),
+        "dm_company" => Some(("employees", include_str!("../../practice/enrichment/dm_company.sql"))),
+        "dm_projects" => Some(("consultants", include_str!("../../practice/enrichment/dm_projects.sql"))),
+        "dm_retail" => Some(("customers", include_str!("../../practice/enrichment/dm_retail.sql"))),
+        "dm_library" => Some(("members", include_str!("../../practice/enrichment/dm_library.sql"))),
+        "dm_logistics" => Some(("customers", include_str!("../../practice/enrichment/dm_logistics.sql"))),
+        "dm_hotel" => Some(("guests", include_str!("../../practice/enrichment/dm_hotel.sql"))),
+        "dm_restaurant" => Some(("customers", include_str!("../../practice/enrichment/dm_restaurant.sql"))),
+        "dm_healthcare" => Some(("patients", include_str!("../../practice/enrichment/dm_healthcare.sql"))),
+        "dm_sports" => Some(("players", include_str!("../../practice/enrichment/dm_sports.sql"))),
+        "dm_public" => Some(("residents", include_str!("../../practice/enrichment/dm_public.sql"))),
+        "dm_manufacturing" => Some(("suppliers", include_str!("../../practice/enrichment/dm_manufacturing.sql"))),
+        "dm_finance" => Some(("clients", include_str!("../../practice/enrichment/dm_finance.sql"))),
+        "dm_events" => Some(("attendees", include_str!("../../practice/enrichment/dm_events.sql"))),
+        "dm_transport" => Some(("drivers", include_str!("../../practice/enrichment/dm_transport.sql"))),
+        _ => None,
+    }
+}

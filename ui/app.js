@@ -235,6 +235,17 @@ async function renderLibrary() {
         finally { update.disabled = false; }
       });
       actions.append(update);
+      const more = el('button', 'Add sample rows', 'plain');
+      more.addEventListener('click', async () => {
+        more.disabled = true;
+        try {
+          const result = await window.__TAURI__.core.invoke('enrich_practice', {name: entry.database});
+          $('library-status').textContent = result.error || 'Added sample rows to ' + entry.database;
+          if (!result.error) await refreshSchemas();
+        } catch (e) { $('library-status').textContent = e.message; }
+        finally { more.disabled = false; }
+      });
+      actions.append(more);
     }
   }
 }

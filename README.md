@@ -22,6 +22,8 @@ The library can install missing databases into the connected MySQL server. Insta
 
 For databases installed before the seventh table was added, use **Add join table** on the corresponding library card. The migration creates the new table and fills it from existing records. It leaves existing tables alone and stops if the new table already exists. Migration scripts are in `practice/migrations/`.
 
+The current datasets also include additional linked sample rows for sorting, filtering, grouping and multi-table joins. Existing installations can use **Add sample rows** on each card. This inserts fictional rows in a transaction and checks for a sample marker to avoid adding them twice. Existing rows are preserved. The scripts are in `practice/enrichment/`.
+
 The SQL scripts are in `practice/`. Run `python3 practice/generate.py` to regenerate the scripts, catalog and Rust script map from the fictional scenarios. The examples follow common database management topics and are not official course materials.
 
 ## Develop
