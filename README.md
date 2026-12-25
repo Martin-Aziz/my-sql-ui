@@ -6,6 +6,12 @@ A local macOS SQL desktop workspace built with Rust and Tauri 2.
 
 Open `dist/Martin’s SQL Practice Software.app` and click **Connect to MySQL**. The app uses the existing MySQL client at `/usr/local/mysql/bin/mysql` and the saved `local-practice` login path. MySQL Server must be running.
 
+Click **Disconnect** to stop using MySQL from the app. Each request uses a short-lived client connection. The MySQL server is managed separately and can continue running after disconnection. Stopping the server requires using its service controls.
+
+The query workspace retains the last 30 runs for the current app session. Expand a run to see its SQL and results, or use **Load SQL** to bring it back into the editor. **Clear results** removes the session’s results. Recent SQL text is saved separately.
+
+The editor shows contextual syntax hints while you type. Open **Syntax guide** for an example of the current SQL clause. These hints are suggestions and do not replace MySQL’s validation.
+
 Query results show each executed SQL statement beside its status and returned rows. The editor highlights SQL keywords, strings, numbers, comments and quoted identifiers. MySQL stops at the first error in a batch, and the results show the statements completed before that error.
 
 The SQL editor stays docked below the workspace. Open any table in the sidebar to see its rows above the editor. Run a query to switch the upper pane to its results, then use **Table** to return to the preview. Drag the divider to resize the editor, or focus it and use the arrow keys. The editor height is saved locally.

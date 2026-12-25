@@ -17,7 +17,7 @@
     <div id="schemas" class="schemas"><p class="muted">Connect to browse databases.</p></div>
     <div class="sidebar-bottom">
       <div class="connection"><span id="dot" class="dot"></span><div><strong>Local MySQL</strong><small id="connection-detail">Disconnected</small></div></div>
-      <button id="connect" class="button full">Connect to MySQL</button>
+      <button id="connect" class="button full">Connect to MySQL</button><small class="connection-note">Disconnect closes app access. MySQL may continue running.</small>
     </div>
   </aside>
   <main>
@@ -29,7 +29,7 @@
     <div class="workspace">
       <section id="query-view">
         <div class="title-row"><div class="eyebrow">WORKSPACE</div><h1>Query results</h1><p class="subtitle">Review the output of each SQL statement.</p></div>
-        <div class="panel output-panel"><div class="panel-head"><div><strong>Query results</strong><div class="result-caption">Each statement appears with its output.</div></div><span id="timing" class="muted"></span></div><div id="output" class="output"><p class="empty">Run a query to see its SQL and output here.</p></div></div>
+        <div class="panel output-panel"><div class="panel-head"><div><strong>Query history</strong><div class="result-caption">Expand any run to review its SQL and results.</div></div><div class="actions"><span id="timing" class="muted"></span><button id="clear-runs" class="plain" disabled>Clear results</button></div></div><div id="output" class="output"><p class="empty">Run a query to see its SQL and output here.</p></div></div>
         <div class="history"><div class="sidebar-heading"><span>RECENT QUERIES</span><button id="clear-history" class="plain">Clear</button></div><div id="history-list"></div></div>
       </section>
       <section id="table-view" hidden>
@@ -52,7 +52,7 @@
         <div class="panel editor-panel">
           <div class="panel-head"><strong>SQL editor</strong><label class="db-label">Database <select id="database"><option value="">None selected</option></select></label></div>
           <div class="editor-wrap"><div id="lines" class="lines" aria-hidden="true">1</div><div class="code-area"><pre id="highlight" aria-hidden="true"></pre><textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="SQL query">SELECT VERSION();</textarea></div></div>
-          <div class="panel-footer"><div class="actions"><button id="run" class="primary" disabled>▶ &nbsp;Run query</button><button id="clear" class="button">Clear</button></div><span class="muted">Selection or all · ⌘ / Ctrl + Enter</span></div>
+          <div class="hint-bar"><span class="hint-label">SQL hint</span><span id="hint-text" role="status"></span><button id="help-toggle" class="plain" aria-expanded="false" aria-controls="sql-help" title="Show SQL syntax reference">Syntax guide ?</button></div><div id="sql-help" class="sql-help" hidden></div><div class="panel-footer"><div class="actions"><button id="run" class="primary" disabled>▶ &nbsp;Run query</button><button id="clear" class="button">Clear</button></div><span class="muted">Selection or all · ⌘ / Ctrl + Enter</span></div>
         </div>
     </section>
   </main>

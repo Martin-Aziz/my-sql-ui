@@ -26,7 +26,7 @@ function setConnected(on, detail) {
   $('status').classList.toggle('online', on);
   $('status').textContent = on ? 'Connected' : 'Disconnected';
   $('connection-detail').textContent = detail;
-  $('connect').textContent = on ? 'Reconnect' : 'Connect to MySQL';
+  $('connect').textContent = on ? 'Disconnect' : 'Connect to MySQL';
   $('run').disabled = !on || busy;
 }
 function errorIn(target, error) {
@@ -73,10 +73,74 @@ function highlighted(text) {
   }
   return fragment;
 }
+const syntaxGuide = {
+  SELECT: ['SELECT column FROM table;', 'Choose columns to return. Use * for all columns.'],
+  FROM: ['SELECT * FROM table;', 'Name the table after FROM.'],
+  JOIN: ['SELECT a.id FROM a JOIN b ON a.id = b.a_id;', 'Use ON to describe how the tables match.'],
+  WHERE: ['SELECT * FROM table WHERE column = value;', 'Add a condition after WHERE.'],
+  GROUP: ['SELECT department, COUNT(*) FROM staff GROUP BY department;', 'Group rows by the columns in GROUP BY.'],
+  HAVING: ['SELECT dept, COUNT(*) FROM staff GROUP BY dept HAVING COUNT(*) > 1;', 'Filter groups with HAVING.'],
+  ORDER: ['SELECT * FROM table ORDER BY column DESC;', 'Sort rows with ORDER BY and ASC or DESC.'],
+  INSERT: ['INSERT INTO table (column) VALUES (value);', 'Insert rows with INSERT INTO and VALUES.'],
+  UPDATE: ['UPDATE table SET column = value WHERE id = 1;', 'Set column values and use WHERE to limit changes.'],
+  DELETE: ['DELETE FROM table WHERE id = 1;', 'Use WHERE to limit which rows are deleted.'],
+  CREATE: ['CREATE TABLE example (id INT PRIMARY KEY);', 'Define columns and their types in parentheses.'],
+  ALTER: ['ALTER TABLE example ADD COLUMN name VARCHAR(100);', 'Change an existing table with ALTER TABLE.'],
+  DROP: ['DROP TABLE example;', 'DROP permanently removes the named object.'],
+  USE: ['USE database_name;', 'Select a database for this run.'],
+  LIMIT: ['SELECT * FROM table LIMIT 10;', 'Limit the number of returned rows.'],
+  DISTINCT: ['SELECT DISTINCT column FROM table;', 'Return unique values with DISTINCT.']
+};
+function currentHint() {
+  const editor = $('editor');
+  const before = editor.value.slice(0, editor.selectionStart);
+  const statement = before.split(';').at(-1).replace(/--[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\//g, '').trim();
+  const clean = statement.replace(/'(?:\\.|''|[^'\\])*'|"(?:\\.|""|[^"\\])*"|`(?:``|[^`])*`/g, ' value ');
+  const words = clean.toUpperCase().match(/[A-Z_]+/g) || [];
+  const first = words[0];
+  const incomplete = [
+    [/^SELECT\s*$/i, 'Add a column or * after SELECT.', 'SELECT'],
+    [/^SELECT\s+(?:DISTINCT\s+)?\*\s*$/i, 'Add FROM and a table name to select all columns.', 'FROM'],
+    [/\bSET\s*$/i, 'Add a column and value, such as SET name = value.', 'UPDATE'],
+    [/\bINTO\s*$/i, 'Add the destination table after INTO.', 'INSERT'],
+    [/\bVALUES\s*$/i, 'Add a parenthesized row after VALUES.', 'INSERT'],
+    [/\bON\s*$/i, 'Add a condition matching the joined tables.', 'JOIN'],
+    [/^SELECT\s+(?:DISTINCT\s+)?FROM\b/i, 'Add a column or * before FROM.', 'SELECT'],
+    [/\bFROM\s*$/i, 'Add a table name after FROM.', 'FROM'],
+    [/\bWHERE\s*$/i, 'Add a condition after WHERE.', 'WHERE'],
+    [/\bJOIN\s+\w+\s+ON\s*$/i, 'Add a matching condition after ON.', 'JOIN'],
+    [/\b(?:ORDER|GROUP)\s*$/i, 'Add BY and a column name.', words.includes('ORDER') ? 'ORDER' : 'GROUP'],
+    [/\b(?:ORDER|GROUP)\s+BY\s*$/i, 'Add a column after BY.', words.includes('ORDER') ? 'ORDER' : 'GROUP'],
+    [/^INSERT\s*$/i, 'Add INTO, a table name, and VALUES.', 'INSERT'],
+    [/^UPDATE(?:\s+\w+)?\s*$/i, 'Add a table and SET column = value.', 'UPDATE'],
+    [/^DELETE(?:\s+FROM)?\s*$/i, 'Add FROM and a table name.', 'DELETE']
+  ];
+  for (const [pattern, message, key] of incomplete) if (pattern.test(clean)) return [message, key];
+  if ((first === 'UPDATE' || first === 'DELETE') && !words.includes('WHERE')) {
+    return ['Without WHERE, this can change every row in the table.', first];
+  }
+  const last = words.findLast(w => syntaxGuide[w]);
+  const key = last || (syntaxGuide[first] ? first : 'SELECT');
+  return [statement ? syntaxGuide[key][1] : 'Start with SELECT to explore a table.', key];
+}
+function updateHint() {
+  const [message, key] = currentHint();
+  $('hint-text').textContent = message;
+  $('hint-text').title = syntaxGuide[key][0];
+  $('sql-help').replaceChildren(el('strong', key + ' syntax'), el('code', syntaxGuide[key][0]));
+}
+$('help-toggle').addEventListener('click', () => {
+  const open = $('sql-help').hidden;
+  $('sql-help').hidden = !open;
+  $('help-toggle').setAttribute('aria-expanded', String(open));
+});
+$('editor').addEventListener('click', updateHint);
+$('editor').addEventListener('keyup', updateHint);
 function highlight() {
   const text = $('editor').value;
   $('highlight').replaceChildren(highlighted(text), document.createTextNode('\n'));
   $('lines').textContent = Array.from({length: text.split('\n').length}, (_, i) => i + 1).join('\n');
+  updateHint();
   syncScroll();
 }
 function syncScroll() {
@@ -100,6 +164,7 @@ async function tableColumns(db, name) {
 }
 async function refreshSchemas(preferred = database) {
   const data = await sql('SHOW DATABASES;');
+  if (!connected) return;
   const names = (data.results[0]?.rows || []).map(row => row[0]);
   database = names.includes(preferred) ? preferred : '';
   $('database').replaceChildren(option('', 'None selected'), ...names.map(n => option(n)));
@@ -151,6 +216,16 @@ async function refreshSchemas(preferred = database) {
   }
 }
 $('connect').addEventListener('click', async () => {
+  if (connected) {
+    if (busy || installing) return;
+    database = ''; table = ''; preview = null; columns = []; rows = [];
+    expanded.clear(); installed.clear(); selected.clear();
+    $('database').replaceChildren(option('', 'None selected'));
+    $('schemas').replaceChildren(el('p', 'Connect to browse databases.', 'muted'));
+    setConnected(false, 'Disconnected');
+    showView('query');
+    return;
+  }
   $('connect').disabled = true;
   try {
     const data = await sql('SELECT VERSION();');
@@ -332,7 +407,7 @@ function describeStatement(text, count) {
   return {verb, description: descriptions[verb] || (count ? 'Result returned by MySQL' : 'Statement completed')};
 }
 function renderResults(target, data) {
-  const out = $(target); out.replaceChildren();
+  const out = typeof target === 'string' ? $(target) : target; out.replaceChildren();
   const statements = data.statements || [];
   for (const [i, statement] of statements.entries()) {
     const card = el('article', undefined, 'statement-card');
@@ -357,29 +432,69 @@ function renderResults(target, data) {
   if (data.error && !statements.some(s => s.error)) out.append(el('div', data.error, 'error'));
   if (data.notice) out.append(el('pre', data.notice, 'muted'));
 }
+let runHistory = [];
+function renderRuns() {
+  const out = $('output');
+  out.replaceChildren();
+  $('clear-runs').disabled = !runHistory.length;
+  if (!runHistory.length) {
+    out.append(el('p', 'Run a query to see its SQL and output here.', 'empty'));
+    return;
+  }
+  runHistory.forEach((run, index) => {
+    const entry = el('details', undefined, 'run-entry');
+    entry.open = index === 0;
+    const summary = el('summary');
+    const label = el('div', undefined, 'run-label');
+    label.append(el('strong', 'Run ' + run.number), el('span', run.time, 'muted'));
+    summary.append(label, el('span', run.data.error ? 'Failed' : 'Completed', run.data.error ? 'result-state failed' : 'result-state'));
+    entry.append(summary, el('div', run.text.replace(/\s+/g, ' '), 'run-preview'));
+    const controls = el('div', undefined, 'run-controls');
+    const load = el('button', 'Load SQL', 'button');
+    load.title = 'Replace the editor contents with this run’s SQL';
+    load.onclick = () => {
+      if (connected && [...$('database').options].some(o => o.value === run.db)) {
+        database = run.db; $('database').value = run.db;
+      }
+      setEditor(run.text);
+    };
+    controls.append(load, el('span', run.db ? 'Database · ' + run.db : 'No database selected', 'muted'));
+    const results = el('div', undefined, 'run-results');
+    renderResults(results, run.data);
+    entry.append(controls, results); out.append(entry);
+  });
+}
+let runNumber = 0;
+$('clear-runs').addEventListener('click', () => {
+  runHistory = []; $('timing').textContent = ''; renderRuns();
+});
 async function run() {
   const editor = $('editor');
   const text = editor.value.slice(editor.selectionStart, editor.selectionEnd).trim() || editor.value.trim();
   if (!connected || busy || !text) return;
-  busy = true; $('run').disabled = true; $('timing').textContent = 'Running…';
+  const runDb = database;
+  busy = true; $('run').disabled = true; $('connect').disabled = true;
+  $('timing').textContent = 'Running…';
+  let data;
   try {
-    const data = await window.__TAURI__.core.invoke('execute_sql', {sql: text, database: database || null});
-    showView('query');
-    renderResults('output', data);
-    document.querySelector('.workspace').scrollTop = 0;
-    $('timing').textContent = data.elapsed + ' ms';
+    data = await window.__TAURI__.core.invoke('execute_sql', {sql: text, database: runDb || null});
     if (!data.error) {
       database = data.current_database || '';
       try { await refreshSchemas(database); } catch (_) {}
     }
-  } catch (e) { errorIn('output', e); $('timing').textContent = ''; }
+  } catch (e) { data = {error: e.message || String(e), statements: [], results: []}; }
   finally {
+    runHistory.unshift({number: ++runNumber, time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}), text, db: runDb, data});
+    runHistory = runHistory.slice(0, 30);
+    showView('query'); renderRuns();
+    document.querySelector('.workspace').scrollTop = 0;
+    $('timing').textContent = data.elapsed == null ? '' : data.elapsed + ' ms';
     history = [text, ...history.filter(x => x !== text)].slice(0, 20);
-    saveHistory(); busy = false; $('run').disabled = !connected;
+    saveHistory(); busy = false; $('run').disabled = !connected; $('connect').disabled = false;
   }
 }
 $('run').addEventListener('click', run);
-$('clear').addEventListener('click', () => setEditor(''));
+$('clear').addEventListener('click', () => { $('editor').value = ''; highlight(); $('editor').focus(); });
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && view !== 'library') { e.preventDefault(); run(); }
 });
