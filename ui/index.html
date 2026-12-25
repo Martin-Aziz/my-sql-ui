@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My SQL UI</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">▤</div><div><strong>My SQL UI</strong><small>Local workspace</small></div></div>
+    <button id="new-query" class="nav-button active"><span>＋</span> New query</button>
+    <div class="sidebar-heading"><span>DATABASES</span><div><button id="new-database" class="plain" title="Create database" aria-label="Create database">＋</button><button id="refresh" class="plain" title="Refresh databases" aria-label="Refresh databases">↻</button></div></div>
+    <div id="schemas" class="schemas"><p class="muted">Connect to browse databases.</p></div>
+    <div class="sidebar-bottom">
+      <div class="connection"><span id="dot" class="dot"></span><div><strong>Local MySQL</strong><small id="connection-detail">Disconnected</small></div></div>
+      <button id="connect" class="button full">Connect to MySQL</button>
+    </div>
+  </aside>
+  <main>
+    <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong id="crumb">Query</strong></div><div id="status" class="status">Disconnected</div></header>
+    <div class="workspace">
+      <section id="query-view">
+        <div class="title-row"><div><div class="eyebrow">SQL WORKSPACE</div><h1>Query editor</h1><p class="subtitle">Write and run SQL against your local server.</p></div></div>
+        <div class="panel editor-panel">
+          <div class="panel-head"><strong>SQL editor</strong><label class="db-label">Database <select id="database"><option value="">None selected</option></select></label></div>
+          <div class="editor-wrap"><div id="lines" class="lines" aria-hidden="true">1</div><div class="code-area"><pre id="highlight" aria-hidden="true"></pre><textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="SQL query">SELECT VERSION();</textarea></div></div>
+          <div class="panel-footer"><div class="actions"><button id="run" class="primary" disabled>▶ &nbsp;Run query</button><button id="clear" class="button">Clear</button></div><span class="muted">Selection or all · ⌘ / Ctrl + Enter</span></div>
+        </div>
+        <div class="panel output-panel"><div class="panel-head"><strong>Query results</strong><span id="timing" class="muted"></span></div><div id="output" class="output"><p class="empty">Run a query to see results here.</p></div></div>
+        <div class="history"><div class="sidebar-heading"><span>RECENT QUERIES</span><button id="clear-history" class="plain">Clear</button></div><div id="history-list"></div></div>
+      </section>
+      <section id="table-view" hidden>
+        <div class="title-row"><div><div id="table-breadcrumb" class="eyebrow"></div><h1 id="table-title"></h1><p class="subtitle">Browse and manage table rows.</p></div></div>
+        <div class="table-toolbar">
+          <div class="actions"><button id="add-row" class="primary">＋ Add row</button><button id="edit-row" class="button" disabled>Edit</button><button id="delete-row" class="button" disabled>Delete</button></div>
+          <div class="actions"><button id="join" class="button">Join tables</button><button id="table-refresh" class="button">↻ Refresh</button><button id="drop-table" class="button danger">Drop table</button></div>
+        </div>
+        <div class="panel"><div class="panel-head"><strong>Table data</strong><span id="table-info" class="muted"></span></div><div id="table-output" class="output"></div><div class="panel-footer"><span id="page-info" class="muted"></span><div class="actions"><button id="prev-page" class="button">Previous</button><button id="next-page" class="button">Next</button></div></div></div>
+        <div class="panel"><div class="panel-head"><strong>Columns</strong><button id="show-create" class="plain">View SQL</button></div><div id="column-output" class="output"></div></div>
+      </section>
+    </div>
+  </main>
+  <dialog id="modal"><form id="modal-form"><div class="modal-head"><h2 id="modal-title"></h2><button type="button" id="modal-close" class="plain" aria-label="Close">✕</button></div><div id="modal-body"></div><div id="modal-error" class="error" hidden></div><div class="modal-footer"><button type="button" id="modal-cancel" class="button">Cancel</button><button type="button" id="modal-submit" class="primary">Continue</button></div></form></dialog>
+</body>
+</html>

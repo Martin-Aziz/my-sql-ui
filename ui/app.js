@@ -1,0 +1,394 @@
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+};
+const ident = s => String.fromCharCode(96) + String(s).replaceAll(String.fromCharCode(96), String.fromCharCode(96, 96)) + String.fromCharCode(96);
+const literal = value => value === null ? 'NULL' : "CONVERT(X'" + Array.from(new TextEncoder().encode(String(value)), b => b.toString(16).padStart(2, '0')).join('') + "' USING utf8mb4)";
+let connected = false, busy = false, database = '', table = '', columns = [], rows = [];
+let sortColumn = '', sortDir = 'ASC', offset = 0, selected = new Set(), view = 'query';
+const pageSize = 100;
+const expanded = new Set();
+let history = [];
+try { history = JSON.parse(localStorage.getItem('mysql-ui-history') || localStorage.getItem('sql-studio-history') || '[]'); } catch (_) {}
+
+async function sql(text, db = '') {
+  const result = await window.__TAURI__.core.invoke('execute_sql', {sql: text, database: db || null});
+  if (result.error) throw new Error(result.error);
+  return result;
+}
+function setConnected(on, detail) {
+  connected = on;
+  $('dot').classList.toggle('online', on);
+  $('status').classList.toggle('online', on);
+  $('status').textContent = on ? 'Connected' : 'Disconnected';
+  $('connection-detail').textContent = detail;
+  $('connect').textContent = on ? 'Reconnect' : 'Connect to MySQL';
+  $('run').disabled = !on || busy;
+}
+function errorIn(target, error) {
+  $(target).replaceChildren(el('div', error.message || String(error), 'error'));
+}
+function showView(which) {
+  view = which;
+  $('query-view').hidden = which !== 'query';
+  $('table-view').hidden = which !== 'table';
+  $('new-query').classList.toggle('active', which === 'query');
+  $('crumb').textContent = which === 'query' ? 'Query' : database + ' / ' + table;
+}
+function setEditor(text) {
+  showView('query');
+  $('editor').value = text;
+  $('editor').setSelectionRange(0, 0);
+  highlight();
+  $('editor').focus();
+}
+
+const keywords = new Set(('ADD ALL ALTER AND AS ASC BEGIN BETWEEN BY CALL CASE CHECK COLUMN COMMIT CONSTRAINT CREATE CROSS DATABASE DATABASES DEFAULT DELETE DESC DISTINCT DROP ELSE END EXISTS EXPLAIN FALSE FOREIGN FROM FULL GRANT GROUP HAVING IF IN INDEX INNER INSERT INTO IS JOIN KEY LEFT LIKE LIMIT NOT NULL OFFSET ON OR ORDER OUTER PRIMARY REFERENCES RENAME REPLACE RIGHT ROLLBACK SELECT SET SHOW START TABLE THEN TRUE UNION UNIQUE UPDATE USE USING VALUES VIEW WHEN WHERE WITH COUNT SUM AVG MIN MAX VARCHAR INT INTEGER BIGINT TEXT DATE DATETIME TIMESTAMP DECIMAL BOOLEAN AUTO_INCREMENT ENGINE DEFAULTS').split(' '));
+function highlight() {
+  const text = $('editor').value;
+  const tokens = text.match(/--[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|''|[^'\\])*'|"(?:\\.|""|[^"\\])*"|\x60(?:\x60\x60|[^\x60])*\x60|\b\d+(?:\.\d+)?\b|[A-Za-z_][A-Za-z_0-9$]*|[\s\S]/g) || [];
+  const fragment = document.createDocumentFragment();
+  for (const token of tokens) {
+    let cls = '';
+    if (/^(--|#|\/\*)/.test(token)) cls = 'sql-comment';
+    else if (/^['"]/.test(token)) cls = 'sql-string';
+    else if (/^\x60/.test(token)) cls = 'sql-id';
+    else if (/^\d/.test(token)) cls = 'sql-number';
+    else if (keywords.has(token.toUpperCase())) cls = 'sql-key';
+    fragment.append(cls ? el('span', token, cls) : document.createTextNode(token));
+  }
+  fragment.append(document.createTextNode('\n'));
+  $('highlight').replaceChildren(fragment);
+  $('lines').textContent = Array.from({length: text.split('\n').length}, (_, i) => i + 1).join('\n');
+  syncScroll();
+}
+function syncScroll() {
+  $('highlight').scrollTop = $('editor').scrollTop;
+  $('highlight').scrollLeft = $('editor').scrollLeft;
+  $('lines').scrollTop = $('editor').scrollTop;
+}
+$('editor').addEventListener('input', highlight);
+$('editor').addEventListener('scroll', syncScroll);
+
+function option(value, label = value) { return new Option(label, value); }
+function objects(result) {
+  return (result.results[0]?.rows || []).map(row => Object.fromEntries(result.results[0].columns.map((c, i) => [c, row[i]])));
+}
+async function tableNames(db) {
+  const data = await sql('SHOW TABLES;', db);
+  return (data.results[0]?.rows || []).map(row => row[0]);
+}
+async function tableColumns(db, name) {
+  return objects(await sql('SHOW FULL COLUMNS FROM ' + ident(name) + ';', db));
+}
+async function refreshSchemas(preferred = database) {
+  const data = await sql('SHOW DATABASES;');
+  const names = (data.results[0]?.rows || []).map(row => row[0]);
+  database = names.includes(preferred) ? preferred : '';
+  $('database').replaceChildren(option('', 'None selected'), ...names.map(n => option(n)));
+  $('database').value = database;
+  $('schemas').replaceChildren();
+  for (const name of names) {
+    const group = el('div');
+    const button = el('button', undefined, 'schema-button' + (database === name && view === 'query' ? ' selected' : ''));
+    button.append(el('span', expanded.has(name) ? '▾' : '▸', 'glyph'), el('span', name));
+    button.addEventListener('click', async () => {
+      if (expanded.has(name)) expanded.delete(name); else expanded.add(name);
+      database = name; $('database').value = name;
+      if (view === 'table') showView('query');
+      try { await refreshSchemas(name); } catch (e) { errorIn('output', e); }
+    });
+    group.append(button);
+    if (expanded.has(name)) {
+      const list = el('div', undefined, 'table-list');
+      try {
+        const tables = await tableNames(name);
+        if (!tables.length) list.append(el('p', 'No tables', 'muted'));
+        for (const t of tables) {
+          const item = el('button', undefined, 'table-item' + (view === 'table' && database === name && table === t ? ' selected' : ''));
+          item.append(el('span', '▤', 'glyph'), el('span', t));
+          item.addEventListener('click', () => openTable(name, t));
+          list.append(item);
+        }
+        const create = el('button', '＋ New table', 'table-item schema-action');
+        create.addEventListener('click', () => {
+          database = name; $('database').value = name;
+          setEditor('CREATE TABLE ' + ident('new_table') + ' (\n  id INT PRIMARY KEY AUTO_INCREMENT\n);');
+        });
+        list.append(create);
+        const drop = el('button', 'Drop database', 'table-item schema-action danger');
+        drop.addEventListener('click', () => modal('Drop database',
+          el('p', 'Permanently drop ' + name + ' and all its tables?'), 'Drop database', async () => {
+            await sql('DROP DATABASE ' + ident(name) + ';');
+            expanded.delete(name);
+            if (database === name) database = '';
+            showView('query'); await refreshSchemas();
+            $('output').replaceChildren(el('p', 'Database dropped.', 'success'));
+          }, true));
+        list.append(drop);
+      } catch (e) { list.append(el('p', e.message, 'error')); }
+      group.append(list);
+    }
+    $('schemas').append(group);
+  }
+}
+$('connect').addEventListener('click', async () => {
+  $('connect').disabled = true;
+  try {
+    const data = await sql('SELECT VERSION();');
+    setConnected(true, 'MySQL ' + data.results[0].rows[0][0]);
+    await refreshSchemas();
+  } catch (e) { setConnected(false, 'Connection failed'); showView('query'); errorIn('output', e); }
+  finally { $('connect').disabled = false; }
+});
+$('refresh').addEventListener('click', async () => {
+  if (!connected) return;
+  try { await refreshSchemas(); } catch (e) { showView('query'); errorIn('output', e); }
+});
+$('database').addEventListener('change', () => { database = $('database').value; });
+$('new-database').addEventListener('click', () => {
+  if (!connected) { showView('query'); errorIn('output', new Error('Connect to MySQL first.')); return; }
+  const input = el('input'); input.placeholder = 'Database name'; input.required = true;
+  modal('Create database', field('Name', input), 'Create database', async () => {
+    const name = input.value.trim();
+    if (!name) throw new Error('Enter a database name.');
+    await sql('CREATE DATABASE ' + ident(name) + ';');
+    expanded.add(name); database = name; showView('query'); await refreshSchemas(name);
+  });
+});
+$('new-query').addEventListener('click', () => { showView('query'); $('editor').focus(); });
+function renderResults(target, data) {
+  const out = $(target); out.replaceChildren();
+  for (const [i, result] of data.results.entries()) {
+    const block = el('div', undefined, 'result');
+    block.append(el('p', 'Result ' + (i + 1) + ' · ' + result.rows.length + ' rows', 'result-title'));
+    if (result.columns.length) {
+      const t = el('table'), head = el('tr'), body = el('tbody'), thead = el('thead');
+      result.columns.forEach(c => head.append(el('th', c)));
+      thead.append(head); t.append(thead, body);
+      for (const row of result.rows) {
+        const tr = el('tr');
+        row.forEach(v => tr.append(el('td', v === null ? 'NULL' : v, v === null ? 'null' : '')));
+        body.append(tr);
+      }
+      block.append(t);
+    }
+    out.append(block);
+  }
+  if (!data.results.length) out.append(el('div', 'Query completed successfully.', 'success'));
+  if (data.notice) out.append(el('pre', data.notice, 'muted'));
+}
+async function run() {
+  const editor = $('editor');
+  const text = editor.value.slice(editor.selectionStart, editor.selectionEnd).trim() || editor.value.trim();
+  if (!connected || busy || !text) return;
+  busy = true; $('run').disabled = true; $('timing').textContent = 'Running…';
+  try {
+    const data = await sql(text, database);
+    renderResults('output', data);
+    $('timing').textContent = data.elapsed + ' ms';
+    database = data.current_database || '';
+    await refreshSchemas(database);
+  } catch (e) { errorIn('output', e); $('timing').textContent = ''; }
+  finally {
+    history = [text, ...history.filter(x => x !== text)].slice(0, 20);
+    saveHistory(); busy = false; $('run').disabled = !connected;
+  }
+}
+$('run').addEventListener('click', run);
+$('clear').addEventListener('click', () => setEditor(''));
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && view === 'query') { e.preventDefault(); run(); }
+});
+function saveHistory() {
+  try { localStorage.setItem('mysql-ui-history', JSON.stringify(history)); } catch (_) {}
+  renderHistory();
+}
+function renderHistory() {
+  $('history-list').replaceChildren();
+  if (!history.length) $('history-list').append(el('p', 'Your recent queries will appear here.', 'muted'));
+  for (const text of history) {
+    const button = el('button', text.replace(/\s+/g, ' '), 'history-item');
+    button.title = text; button.addEventListener('click', () => setEditor(text));
+    $('history-list').append(button);
+  }
+}
+$('clear-history').addEventListener('click', () => { history = []; saveHistory(); });
+
+async function openTable(db, name) {
+  database = db; table = name; offset = 0; sortColumn = ''; sortDir = 'ASC'; selected.clear();
+  showView('table');
+  $('table-title').textContent = name;
+  $('table-breadcrumb').textContent = db + ' / TABLE';
+  await loadTable();
+  try { await refreshSchemas(db); } catch (_) {}
+}
+async function loadTable() {
+  $('table-output').replaceChildren(el('p', 'Loading table…', 'muted'));
+  selected.clear(); updateRowButtons();
+  try {
+    columns = await tableColumns(database, table);
+    const order = sortColumn ? ' ORDER BY ' + ident(sortColumn) + ' ' + sortDir : '';
+    const data = await sql('SELECT * FROM ' + ident(table) + order + ' LIMIT ' + pageSize + ' OFFSET ' + offset + ';', database);
+    rows = data.results[0]?.rows || [];
+    renderTable();
+    const t = el('table', undefined, 'column-meta'), head = el('tr'), body = el('tbody'), h = el('thead');
+    ['Column', 'Type', 'Key', 'Nullable'].forEach(c => head.append(el('th', c)));
+    h.append(head); t.append(h, body);
+    columns.forEach(c => {
+      const tr = el('tr');
+      [c.Field, c.Type, c.Key || '—', c.Null].forEach(v => tr.append(el('td', v)));
+      body.append(tr);
+    });
+    $('column-output').replaceChildren(t);
+  } catch (e) { errorIn('table-output', e); }
+}
+function renderTable() {
+  const t = el('table'), h = el('thead'), head = el('tr'), body = el('tbody');
+  head.append(el('th', ''));
+  columns.forEach(c => {
+    const th = el('th'), button = el('button', c.Field + (sortColumn === c.Field ? (sortDir === 'ASC' ? ' ↑' : ' ↓') : ' ↕'));
+    button.title = 'Sort by ' + c.Field;
+    button.addEventListener('click', () => {
+      sortDir = sortColumn === c.Field && sortDir === 'ASC' ? 'DESC' : 'ASC';
+      sortColumn = c.Field; offset = 0; loadTable();
+    });
+    th.append(button); head.append(th);
+  });
+  h.append(head); t.append(h, body);
+  rows.forEach((row, i) => {
+    const tr = el('tr'), td = el('td'), check = el('input');
+    check.type = 'checkbox'; check.setAttribute('aria-label', 'Select row ' + (offset + i + 1));
+    check.addEventListener('change', () => {
+      if (check.checked) selected.add(i); else selected.delete(i);
+      tr.classList.toggle('row-selected', check.checked); updateRowButtons();
+    });
+    td.append(check); tr.append(td);
+    row.forEach(v => tr.append(el('td', v === null ? 'NULL' : v, v === null ? 'null' : '')));
+    body.append(tr);
+  });
+  const output = $('table-output');
+  output.replaceChildren(t);
+  if (!rows.length) output.append(el('p', 'No rows in this page.', 'table-note'));
+  $('table-info').textContent = rows.length + ' rows on this page';
+  $('page-info').textContent = rows.length ? 'Rows ' + (offset + 1) + '–' + (offset + rows.length) : 'No rows';
+  $('prev-page').disabled = offset === 0;
+  $('next-page').disabled = rows.length < pageSize;
+  updateRowButtons();
+}
+function keys() { return columns.filter(c => c.Key === 'PRI'); }
+function updateRowButtons() {
+  $('edit-row').disabled = selected.size !== 1 || !keys().length;
+  $('delete-row').disabled = !selected.size || !keys().length;
+  $('edit-row').title = $('delete-row').title = keys().length ? '' : 'A primary key is required to identify rows safely';
+}
+function whereRow(row) {
+  return keys().map(c => ident(c.Field) + ' <=> ' + literal(row[columns.indexOf(c)])).join(' AND ');
+}
+$('prev-page').addEventListener('click', () => { offset = Math.max(0, offset - pageSize); loadTable(); });
+$('next-page').addEventListener('click', () => { offset += pageSize; loadTable(); });
+$('table-refresh').addEventListener('click', loadTable);
+$('show-create').addEventListener('click', () => setEditor('SHOW CREATE TABLE ' + ident(table) + ';'));
+
+let modalAction = null;
+function modal(title, content, submitText, action, danger = false) {
+  $('modal-title').textContent = title;
+  $('modal-body').replaceChildren(content);
+  $('modal-error').hidden = true;
+  $('modal-submit').textContent = submitText;
+  $('modal-submit').classList.toggle('danger-fill', danger);
+  modalAction = action;
+  $('modal').showModal();
+}
+function closeModal() { $('modal').close(); modalAction = null; }
+$('modal-close').addEventListener('click', closeModal);
+$('modal-cancel').addEventListener('click', closeModal);
+$('modal-form').addEventListener('submit', e => e.preventDefault());
+$('modal-submit').addEventListener('click', async () => {
+  if (!modalAction) return;
+  $('modal-submit').disabled = true;
+  try { await modalAction(); closeModal(); }
+  catch (err) { $('modal-error').textContent = err.message; $('modal-error').hidden = false; }
+  finally { $('modal-submit').disabled = false; }
+});
+function field(label, control) {
+  const wrap = el('label', undefined, 'form-field');
+  wrap.append(el('span', label), control); return wrap;
+}
+function rowForm(edit) {
+  const row = edit ? rows[[...selected][0]] : null;
+  const box = el('div'), fields = [];
+  for (const [i, col] of columns.entries()) {
+    if (/GENERATED/i.test(col.Extra || '')) continue;
+    const mode = el('select'), input = el('input');
+    mode.append(option('skip', edit ? 'Unchanged' : 'Default'));
+    if (col.Null === 'YES') mode.append(option('null', 'NULL'));
+    mode.append(option('value', 'Value'));
+    input.placeholder = col.Type; input.value = row && row[i] !== null ? row[i] : '';
+    input.disabled = true;
+    mode.addEventListener('change', () => { input.disabled = mode.value !== 'value'; });
+    const line = el('div', undefined, 'field-row'); line.append(mode, input);
+    box.append(field(col.Field + ' · ' + col.Type, line));
+    fields.push({col, mode, input});
+  }
+  modal(edit ? 'Edit row' : 'Add row', box, edit ? 'Save changes' : 'Insert row', async () => {
+    const values = fields.filter(f => f.mode.value !== 'skip').map(f => ({
+      name: ident(f.col.Field), value: literal(f.mode.value === 'null' ? null : f.input.value)
+    }));
+    let statement;
+    if (edit) {
+      if (!values.length) throw new Error('Choose at least one value to change.');
+      statement = 'UPDATE ' + ident(table) + ' SET ' + values.map(v => v.name + ' = ' + v.value).join(', ') + ' WHERE ' + whereRow(row) + ' LIMIT 1;';
+    } else {
+      statement = 'INSERT INTO ' + ident(table) + ' (' + values.map(v => v.name).join(', ') + ') VALUES (' + values.map(v => v.value).join(', ') + ');';
+    }
+    await sql(statement, database); await loadTable();
+  });
+}
+$('add-row').addEventListener('click', () => rowForm(false));
+$('edit-row').addEventListener('click', () => rowForm(true));
+$('delete-row').addEventListener('click', () => {
+  const chosen = [...selected].map(i => rows[i]);
+  modal('Delete selected rows', el('p', 'Permanently delete ' + chosen.length + ' selected rows from ' + table + '?'), 'Delete rows', async () => {
+    const conditions = chosen.map(row => '(' + whereRow(row) + ')').join(' OR ');
+    await sql('DELETE FROM ' + ident(table) + ' WHERE ' + conditions + ';', database);
+    offset = 0; await loadTable();
+  }, true);
+});
+$('drop-table').addEventListener('click', () => {
+  modal('Drop table', el('p', 'Permanently drop ' + table + ' and all its rows?'), 'Drop table', async () => {
+    await sql('DROP TABLE ' + ident(table) + ';', database);
+    table = ''; showView('query'); await refreshSchemas();
+    $('output').replaceChildren(el('p', 'Table dropped.', 'success'));
+  }, true);
+});
+$('join').addEventListener('click', async () => {
+  try {
+    const others = (await tableNames(database)).filter(t => t !== table);
+    if (!others.length) throw new Error('Create another table in this database to build a join.');
+    const box = el('div'), right = el('select'), type = el('select'), leftCol = el('select'), rightCol = el('select');
+    right.append(...others.map(t => option(t)));
+    type.append(option('INNER JOIN'), option('LEFT JOIN'), option('RIGHT JOIN'));
+    leftCol.append(...columns.map(c => option(c.Field)));
+    const singular = name => name.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '');
+    const matchingKey = columns.find(c => c.Field.toLowerCase() === singular(right.value) + '_id');
+    if (matchingKey) leftCol.value = matchingKey.Field;
+    async function updateRight() {
+      rightCol.replaceChildren();
+      const cols = await tableColumns(database, right.value);
+      rightCol.append(...cols.map(c => option(c.Field)));
+      if (cols.some(c => c.Field === leftCol.value)) rightCol.value = leftCol.value;
+    }
+    await updateRight();
+    right.addEventListener('change', () => updateRight().catch(e => { $('modal-error').textContent = e.message; $('modal-error').hidden = false; }));
+    box.append(field('Join type', type), field('Right table', right), field(table + ' column', leftCol), field('Right table column', rightCol));
+    modal('Build a join', box, 'Open query', async () => {
+      if (!rightCol.value) throw new Error('Choose a right table column.');
+      setEditor('SELECT a.*, b.*\nFROM ' + ident(table) + ' AS a\n' + type.value + ' ' + ident(right.value) + ' AS b\n  ON a.' + ident(leftCol.value) + ' = b.' + ident(rightCol.value) + ';');
+    });
+  } catch (e) { errorIn('table-output', e); }
+});
+renderHistory(); highlight();
