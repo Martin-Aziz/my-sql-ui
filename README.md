@@ -8,6 +8,8 @@ Open `dist/Martin’s SQL Practice Software.app` and click **Connect to MySQL**.
 
 Query results show each executed SQL statement beside its status and returned rows. The editor highlights SQL keywords, strings, numbers, comments and quoted identifiers. MySQL stops at the first error in a batch, and the results show the statements completed before that error.
 
+The SQL editor stays docked below the workspace. Open any table in the sidebar to see its rows above the editor. Run a query to switch the upper pane to its results, then use **Table** to return to the preview. Drag the divider to resize the editor, or focus it and use the arrow keys. The editor height is saved locally.
+
 Expand a database in the sidebar to browse its tables, create a table, or drop the database. Open a table to browse and sort its rows, add or edit rows, delete selected rows, or build a join query. Editing and deleting rows require a primary key. Drop and delete actions ask for confirmation.
 
 The SQL editor highlights SQL tokens. Run the entire editor or a selected portion with **Run query** or Command/Control + Enter. Recent queries are stored in the app's local webview storage.

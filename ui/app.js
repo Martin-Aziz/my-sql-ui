@@ -9,6 +9,7 @@ const ident = s => String.fromCharCode(96) + String(s).replaceAll(String.fromCha
 const literal = value => value === null ? 'NULL' : "CONVERT(X'" + Array.from(new TextEncoder().encode(String(value)), b => b.toString(16).padStart(2, '0')).join('') + "' USING utf8mb4)";
 let connected = false, busy = false, database = '', table = '', columns = [], rows = [];
 let sortColumn = '', sortDir = 'ASC', offset = 0, selected = new Set(), view = 'query';
+let preview = null;
 const pageSize = 100;
 const expanded = new Set();
 let history = [];
@@ -36,6 +37,15 @@ function showView(which) {
   $('query-view').hidden = which !== 'query';
   $('table-view').hidden = which !== 'table';
   $('library-view').hidden = which !== 'library';
+  $('pane-tabs').hidden = which === 'library';
+  $('editor-dock').hidden = which === 'library';
+  $('dock-resizer').hidden = which === 'library';
+  $('preview-tab').hidden = !preview;
+  $('preview-tab').textContent = preview ? 'Table · ' + preview.name : 'Table preview';
+  $('results-tab').classList.toggle('active', which === 'query');
+  $('preview-tab').classList.toggle('active', which === 'table');
+  $('results-tab').setAttribute('aria-current', which === 'query' ? 'page' : 'false');
+  $('preview-tab').setAttribute('aria-current', which === 'table' ? 'page' : 'false');
   $('new-query').classList.toggle('active', which === 'query');
   $('practice-library').classList.toggle('active', which === 'library');
   $('crumb').textContent = which === 'query' ? 'Query' : which === 'library' ? 'Practice library' : database + ' / ' + table;
@@ -128,6 +138,7 @@ async function refreshSchemas(preferred = database) {
           el('p', 'Permanently drop ' + name + ' and all its tables?'), 'Drop database', async () => {
             await sql('DROP DATABASE ' + ident(name) + ';');
             expanded.delete(name);
+            if (preview?.db === name) preview = null;
             if (database === name) database = '';
             showView('query'); await refreshSchemas();
             $('output').replaceChildren(el('p', 'Database dropped.', 'success'));
@@ -164,6 +175,45 @@ $('new-database').addEventListener('click', () => {
   });
 });
 $('new-query').addEventListener('click', () => { showView('query'); $('editor').focus(); });
+$('results-tab').addEventListener('click', () => showView('query'));
+$('preview-tab').addEventListener('click', () => { if (preview) openTable(preview.db, preview.name); });
+
+let dockHeight = 180;
+try { dockHeight = Number(localStorage.getItem('mysql-ui-dock-height')) || dockHeight; } catch (_) {}
+function resizeDock(height, save = false) {
+  const max = Math.max(100, Math.min(500, window.innerHeight * .48));
+  dockHeight = Math.round(Math.max(100, Math.min(max, height)));
+  document.documentElement.style.setProperty('--editor-height', dockHeight + 'px');
+  $('dock-resizer').setAttribute('aria-valuenow', String(dockHeight));
+  $('dock-resizer').setAttribute('aria-valuemax', String(Math.round(max)));
+  if (save) { try { localStorage.setItem('mysql-ui-dock-height', String(dockHeight)); } catch (_) {} }
+  syncScroll();
+}
+let dragStart = null;
+$('dock-resizer').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  dragStart = {y: e.clientY, height: dockHeight};
+  $('dock-resizer').setPointerCapture(e.pointerId);
+  document.body.classList.add('resizing-dock');
+  e.preventDefault();
+});
+$('dock-resizer').addEventListener('pointermove', e => {
+  if (dragStart) resizeDock(dragStart.height + dragStart.y - e.clientY);
+});
+function finishResize() {
+  if (!dragStart) return;
+  dragStart = null;
+  document.body.classList.remove('resizing-dock');
+  resizeDock(dockHeight, true);
+}
+$('dock-resizer').addEventListener('pointerup', finishResize);
+$('dock-resizer').addEventListener('lostpointercapture', finishResize);
+$('dock-resizer').addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault(); resizeDock(dockHeight + (e.key === 'ArrowUp' ? 20 : -20), true);
+  }
+});
+window.addEventListener('resize', () => resizeDock(dockHeight));
 $('practice-library').addEventListener('click', () => { showView('library'); renderLibrary(); });
 let installed = new Set(), installing = false;
 async function installedNames() {
@@ -314,7 +364,9 @@ async function run() {
   busy = true; $('run').disabled = true; $('timing').textContent = 'Running…';
   try {
     const data = await window.__TAURI__.core.invoke('execute_sql', {sql: text, database: database || null});
+    showView('query');
     renderResults('output', data);
+    document.querySelector('.workspace').scrollTop = 0;
     $('timing').textContent = data.elapsed + ' ms';
     if (!data.error) {
       database = data.current_database || '';
@@ -329,7 +381,7 @@ async function run() {
 $('run').addEventListener('click', run);
 $('clear').addEventListener('click', () => setEditor(''));
 document.addEventListener('keydown', e => {
-  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && view === 'query') { e.preventDefault(); run(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && view !== 'library') { e.preventDefault(); run(); }
 });
 function saveHistory() {
   try { localStorage.setItem('mysql-ui-history', JSON.stringify(history)); } catch (_) {}
@@ -347,6 +399,7 @@ function renderHistory() {
 $('clear-history').addEventListener('click', () => { history = []; saveHistory(); });
 
 async function openTable(db, name) {
+  preview = {db, name};
   database = db; table = name; offset = 0; sortColumn = ''; sortDir = 'ASC'; selected.clear();
   showView('table');
   $('table-title').textContent = name;
@@ -419,6 +472,10 @@ function whereRow(row) {
 $('prev-page').addEventListener('click', () => { offset = Math.max(0, offset - pageSize); loadTable(); });
 $('next-page').addEventListener('click', () => { offset += pageSize; loadTable(); });
 $('table-refresh').addEventListener('click', loadTable);
+$('prepare-select').addEventListener('click', () => {
+  $('editor').value = 'SELECT *\nFROM ' + ident(table) + '\nLIMIT 100;';
+  highlight(); $('editor').focus();
+});
 $('show-create').addEventListener('click', () => setEditor('SHOW CREATE TABLE ' + ident(table) + ';'));
 
 let modalAction = null;
@@ -489,7 +546,7 @@ $('delete-row').addEventListener('click', () => {
 $('drop-table').addEventListener('click', () => {
   modal('Drop table', el('p', 'Permanently drop ' + table + ' and all its rows?'), 'Drop table', async () => {
     await sql('DROP TABLE ' + ident(table) + ';', database);
-    table = ''; showView('query'); await refreshSchemas();
+    table = ''; preview = null; showView('query'); await refreshSchemas();
     $('output').replaceChildren(el('p', 'Table dropped.', 'success'));
   }, true);
 });
@@ -569,4 +626,4 @@ $('join').addEventListener('click', async () => {
     });
   } catch (e) { errorIn('table-output', e); }
 });
-renderHistory(); highlight();
+renderHistory(); highlight(); resizeDock(dockHeight); showView('query');
