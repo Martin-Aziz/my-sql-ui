@@ -49,8 +49,7 @@ function setEditor(text) {
 }
 
 const keywords = new Set(('ADD ALL ALTER AND AS ASC BEGIN BETWEEN BY CALL CASE CHECK COLUMN COMMIT CONSTRAINT CREATE CROSS DATABASE DATABASES DEFAULT DELETE DESC DISTINCT DROP ELSE END EXISTS EXPLAIN FALSE FOREIGN FROM FULL GRANT GROUP HAVING IF IN INDEX INNER INSERT INTO IS JOIN KEY LEFT LIKE LIMIT NOT NULL OFFSET ON OR ORDER OUTER PRIMARY REFERENCES RENAME REPLACE RIGHT ROLLBACK SELECT SET SHOW START TABLE THEN TRUE UNION UNIQUE UPDATE USE USING VALUES VIEW WHEN WHERE WITH COUNT SUM AVG MIN MAX VARCHAR INT INTEGER BIGINT TEXT DATE DATETIME TIMESTAMP DECIMAL BOOLEAN AUTO_INCREMENT ENGINE DEFAULTS').split(' '));
-function highlight() {
-  const text = $('editor').value;
+function highlighted(text) {
   const tokens = text.match(/--[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|''|[^'\\])*'|"(?:\\.|""|[^"\\])*"|\x60(?:\x60\x60|[^\x60])*\x60|\b\d+(?:\.\d+)?\b|[A-Za-z_][A-Za-z_0-9$]*|[\s\S]/g) || [];
   const fragment = document.createDocumentFragment();
   for (const token of tokens) {
@@ -62,8 +61,11 @@ function highlight() {
     else if (keywords.has(token.toUpperCase())) cls = 'sql-key';
     fragment.append(cls ? el('span', token, cls) : document.createTextNode(token));
   }
-  fragment.append(document.createTextNode('\n'));
-  $('highlight').replaceChildren(fragment);
+  return fragment;
+}
+function highlight() {
+  const text = $('editor').value;
+  $('highlight').replaceChildren(highlighted(text), document.createTextNode('\n'));
   $('lines').textContent = Array.from({length: text.split('\n').length}, (_, i) => i + 1).join('\n');
   syncScroll();
 }
@@ -250,11 +252,8 @@ async function renderLibrary() {
   }
 }
 $('install-all').addEventListener('click', () => installLibrary(practiceCatalog.map(c => c.database)));
-function renderResults(target, data) {
-  const out = $(target); out.replaceChildren();
-  for (const [i, result] of data.results.entries()) {
-    const block = el('div', undefined, 'result');
-    block.append(el('p', 'Result ' + (i + 1) + ' · ' + result.rows.length + ' rows', 'result-title'));
+function resultTable(result) {
+    const block = el('div', undefined, 'result-table');
     if (result.columns.length) {
       const t = el('table'), head = el('tr'), body = el('tbody'), thead = el('thead');
       result.columns.forEach(c => head.append(el('th', c)));
@@ -266,9 +265,46 @@ function renderResults(target, data) {
       }
       block.append(t);
     }
-    out.append(block);
+    if (!result.rows.length) block.append(el('p', 'The query returned no rows.', 'empty'));
+    return block;
+}
+function describeStatement(text, count) {
+  const clean = text.replace(/^(?:\s*--[^\n]*\n|\s*#[^\n]*\n|\s*\/\*[\s\S]*?\*\/\s*)+/, '').trim();
+  const verb = (clean.match(/^\w+/) || ['SQL'])[0].toUpperCase();
+  const descriptions = {
+    SELECT: 'Rows returned by the query', SHOW: 'Information returned by MySQL',
+    WITH: 'Rows returned by the common table expression', EXPLAIN: 'MySQL execution plan',
+    INSERT: 'Insert completed', UPDATE: 'Update completed', DELETE: 'Delete completed',
+    CREATE: 'Database object created', ALTER: 'Database object altered', DROP: 'Database object dropped',
+    USE: 'Active database selected', SET: 'Session setting applied', START: 'Transaction started',
+    COMMIT: 'Transaction committed', ROLLBACK: 'Transaction rolled back'
+  };
+  return {verb, description: descriptions[verb] || (count ? 'Result returned by MySQL' : 'Statement completed')};
+}
+function renderResults(target, data) {
+  const out = $(target); out.replaceChildren();
+  const statements = data.statements || [];
+  for (const [i, statement] of statements.entries()) {
+    const card = el('article', undefined, 'statement-card');
+    const info = describeStatement(statement.sql, statement.result_count);
+    const head = el('div', undefined, 'statement-head');
+    const title = el('div', undefined, 'statement-title');
+    title.append(el('span', String(i + 1).padStart(2, '0'), 'statement-number'),
+      el('strong', 'Query ' + (i + 1)), el('span', info.verb, 'verb-badge'));
+    head.append(title, el('span', statement.error ? 'Failed' : 'Completed', statement.error ? 'result-state failed' : 'result-state'));
+    const code = el('pre', undefined, 'statement-code');
+    code.append(highlighted(statement.sql + (statement.sql.endsWith(';') ? '' : ';')));
+    card.append(head, code);
+    const body = el('div', undefined, 'statement-body');
+    body.append(el('p', statement.error ? 'MySQL reported an error' : info.description, 'result-description'));
+    if (statement.error) body.append(el('div', statement.error, 'error'));
+    for (const result of data.results.slice(statement.result_start, statement.result_start + statement.result_count)) {
+      body.append(el('p', result.rows.length + (result.rows.length === 1 ? ' row returned' : ' rows returned'), 'result-title'), resultTable(result));
+    }
+    card.append(body); out.append(card);
   }
-  if (!data.results.length) out.append(el('div', 'Query completed successfully.', 'success'));
+  if (!statements.length && !data.error) out.append(el('p', 'No statements were returned.', 'empty'));
+  if (data.error && !statements.some(s => s.error)) out.append(el('div', data.error, 'error'));
   if (data.notice) out.append(el('pre', data.notice, 'muted'));
 }
 async function run() {
@@ -277,11 +313,13 @@ async function run() {
   if (!connected || busy || !text) return;
   busy = true; $('run').disabled = true; $('timing').textContent = 'Running…';
   try {
-    const data = await sql(text, database);
+    const data = await window.__TAURI__.core.invoke('execute_sql', {sql: text, database: database || null});
     renderResults('output', data);
     $('timing').textContent = data.elapsed + ' ms';
-    database = data.current_database || '';
-    await refreshSchemas(database);
+    if (!data.error) {
+      database = data.current_database || '';
+      try { await refreshSchemas(database); } catch (_) {}
+    }
   } catch (e) { errorIn('output', e); $('timing').textContent = ''; }
   finally {
     history = [text, ...history.filter(x => x !== text)].slice(0, 20);

@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My SQL UI</title>
+  <title>Martin’s SQL Practice Software</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/catalog.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand"><div class="brand-mark">▤</div><div><strong>My SQL UI</strong><small>Local workspace</small></div></div>
+    <div class="brand"><div class="brand-mark">▤</div><div><strong>Martin’s SQL</strong><small>Practice Software</small></div></div>
     <button id="new-query" class="nav-button active"><span>＋</span> New query</button>
     <button id="practice-library" class="nav-button"><span>▤</span> Practice library</button>
     <div class="sidebar-heading"><span>DATABASES</span><div><button id="new-database" class="plain" title="Create database" aria-label="Create database">＋</button><button id="refresh" class="plain" title="Refresh databases" aria-label="Refresh databases">↻</button></div></div>
@@ -30,7 +30,7 @@
           <div class="editor-wrap"><div id="lines" class="lines" aria-hidden="true">1</div><div class="code-area"><pre id="highlight" aria-hidden="true"></pre><textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="SQL query">SELECT VERSION();</textarea></div></div>
           <div class="panel-footer"><div class="actions"><button id="run" class="primary" disabled>▶ &nbsp;Run query</button><button id="clear" class="button">Clear</button></div><span class="muted">Selection or all · ⌘ / Ctrl + Enter</span></div>
         </div>
-        <div class="panel output-panel"><div class="panel-head"><strong>Query results</strong><span id="timing" class="muted"></span></div><div id="output" class="output"><p class="empty">Run a query to see results here.</p></div></div>
+        <div class="panel output-panel"><div class="panel-head"><div><strong>Query results</strong><div class="result-caption">Each statement appears with its output.</div></div><span id="timing" class="muted"></span></div><div id="output" class="output"><p class="empty">Run a query to see its SQL and output here.</p></div></div>
         <div class="history"><div class="sidebar-heading"><span>RECENT QUERIES</span><button id="clear-history" class="plain">Clear</button></div><div id="history-list"></div></div>
       </section>
       <section id="table-view" hidden>

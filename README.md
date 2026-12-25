@@ -1,10 +1,12 @@
-# My SQL UI
+# Martin’s SQL Practice Software
 
 A local macOS SQL desktop workspace built with Rust and Tauri 2.
 
 ## Use
 
-Open `dist/My SQL UI.app` and click **Connect to MySQL**. The app uses the existing MySQL client at `/usr/local/mysql/bin/mysql` and the saved `local-practice` login path. MySQL Server must be running.
+Open `dist/Martin’s SQL Practice Software.app` and click **Connect to MySQL**. The app uses the existing MySQL client at `/usr/local/mysql/bin/mysql` and the saved `local-practice` login path. MySQL Server must be running.
+
+Query results show each executed SQL statement beside its status and returned rows. The editor highlights SQL keywords, strings, numbers, comments and quoted identifiers. MySQL stops at the first error in a batch, and the results show the statements completed before that error.
 
 Expand a database in the sidebar to browse its tables, create a table, or drop the database. Open a table to browse and sort its rows, add or edit rows, delete selected rows, or build a join query. Editing and deleting rows require a primary key. Drop and delete actions ask for confirmation.
 
